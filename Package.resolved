@@ -1,0 +1,32 @@
+{
+  "originHash" : "0c3f21de0bcc451619db88c9890b1c27d2da9d1c44e753ec89b980acbe882acd",
+  "pins" : [
+    {
+      "identity" : "oozoomarkdown",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/oozoofrog/OozooMarkdown.git",
+      "state" : {
+        "revision" : "b1064462a263d87e817755924def29ed2ba6a9ab",
+        "version" : "0.1.0"
+      }
+    },
+    {
+      "identity" : "swift-cmark",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swiftlang/swift-cmark",
+      "state" : {
+        "revision" : "08ddb528923cc1a6527e02b7a1aee9e516ca749a",
+        "version" : "0.9.0"
+      }
+    },
+    {
+      "identity" : "swiftdraw",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swhitty/SwiftDraw",
+      "state" : {
+        "revision" : "7a54105a4e3d3afd5d3da3fa736abc021c728428"
+      }
+    }
+  ],
+  "version" : 3
+}
