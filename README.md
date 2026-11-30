@@ -1,47 +1,131 @@
 # OozooReader
 
-Two Swift reader libraries built on [OozooMarkdown](https://github.com/oozoofrog/OozooMarkdown). Add only the product your app needs.
+Two read-only Markdown reader libraries for Apple platforms — an offline `WKWebView` reader and a native TextKit 2 / CoreText reader — built on [OozooMarkdown](https://github.com/oozoofrog/OozooMarkdown).
+
+- **Two products, one parsing layer**: pick `OozooWebReader` (offline `WKWebView`) or `OozooNativeReader` (TextKit 2 + CoreText + SwiftDraw SVG + viewport-mounted overlays).
+- **Strict parsing vs. rendering boundary**: Markdown, LaTeX, syntax, and Mermaid parsing stay in `OozooMarkdown`; `OozooReader` only handles layout, drawing, and reading interaction.
+- **Read-only by design**: built for reading, selection, copy menus, heading navigation, and scroll position sync — not text editing.
+- **Platform requirements**: `Package.swift` declares iOS 26+ / macOS 26+ because `OozooNativeReader` uses iOS 26 / macOS 26 SwiftUI typography APIs (`Font.Context` / `Font.resolve(in:)`). `OozooWebReader`'s source itself only requires iOS 16+ / macOS 13+ APIs.
+- **Swift 6.2 · 10 tests · MIT licensed**.
+
+## Architecture Boundary
+
+```text
+Markdown / HTML
+      │
+      ▼
+┌──────────────────────────────────────────────────────────┐
+│ OozooMarkdown (parsing & models, no UIKit/AppKit/WebKit) │
+│  ReadingMarkdown · ReadingBlocks · LaTeX · Syntax · ...  │
+└───────────────────────────┬──────────────────────────────┘
+                            │
+           ┌────────────────┴────────────────┐
+           ▼                                 ▼
+┌─────────────────────┐          ┌──────────────────────────┐
+│   OozooWebReader    │          │    OozooNativeReader     │
+│ Offline WKWebView   │          │ TextKit 2 + CoreText     │
+│ Custom-scheme images│          │ SwiftDraw SVG + Overlays │
+│ Position & copy UI  │          │ Position & copy UI       │
+└─────────────────────┘          └──────────────────────────┘
+```
 
 | Product | Rendering engine | Platform |
 | --- | --- | --- |
 | `OozooWebReader` | Offline `WKWebView` with custom-scheme image loading, copy menus, and reading position sync | iOS 26+ / macOS 26+ (manifest); source uses iOS 16+ / macOS 13+ APIs |
 | `OozooNativeReader` | Native TextKit 2 surface, CoreText typesetting, SwiftDraw SVG, and attachment overlays | iOS 26+ / macOS 26+ |
 
-Use Swift 6.2 or later. The package manifest targets iOS 26 and macOS 26 because `OozooNativeReader` relies on iOS 26 / macOS 26 SwiftUI typography APIs (`Font.Context` / `resolve(in:)`).
+## Installation
 
-## OozooWebReader
+Add `OozooReader` to your `Package.swift` and link only the reader product your app needs:
 
-Render Markdown or prepared article HTML in an offline `WKWebView`.
+```swift
+dependencies: [
+    .package(url: "https://github.com/oozoofrog/OozooReader.git", from: "0.1.0")
+],
+targets: [
+    .target(
+        name: "YourTarget",
+        dependencies: [
+            .product(name: "OozooWebReader", package: "OozooReader"),
+            // or:
+            // .product(name: "OozooNativeReader", package: "OozooReader"),
+        ]
+    )
+]
+```
+
+## Quick Start
+
+### `OozooWebReader`
+
+Render Markdown into an offline `WKWebView` page with a custom image origin:
 
 ```swift
 import OozooWebReader
 
-func articlePage(markdown: String, origin: WebReaderImageOrigin) -> String {
-    WebReaderTemplate.render(markdown: markdown, origin: origin, theme: .init(fontSize: 18)).html
+func makeArticleHTML(markdown: String) -> String? {
+    guard let origin = WebReaderImageOrigin(scheme: "reader-img", host: "article") else { return nil }
+    let page = WebReaderTemplate.render(
+        markdown: markdown,
+        origin: origin,
+        theme: WebReaderTheme(fontSize: 18)
+    )
+    return page.html
 }
 ```
 
-### Host integration
+### `OozooNativeReader`
 
-1. Choose a custom scheme and host with `WebReaderImageOrigin` and create a `WebReaderImageHandler` whose closure resolves authorized URLs to bytes and a MIME type.
-2. Implement `WebReaderDelegate`, keep one `WebReaderSession` alive per view, and create the `WKWebView` with `session.configuration(images:)`.
-3. Call `session.load(html:in:)` for a single page or `session.update(in:fontSize:headerInset:active:)` to track font size, header inset, and foreground state. Call `cancel()` at teardown.
-4. Supply colors, font size, and localized labels through `WebReaderTheme` and `WebReaderLabels`.
-5. Handle reading position, links, selection, and copy requests in `WebReaderDelegate`.
-6. Use `WebReaderScripts` to navigate headings, collect speech text, and highlight the active paragraph.
+Build a `ReadingBlocks` model and render a frozen `NativeReaderRenderedArticle` off the main actor:
 
-## OozooNativeReader
+```swift
+import OozooMarkdown
+import OozooNativeReader
+import SwiftUI
 
-A native Markdown reader using TextKit 2 for selection geometry, CoreText for typesetting, and SwiftDraw for SVG. Tables, code, equations, diagrams, and images occupy text attachment slots with viewport-mounted overlays.
+func renderArticle(markdown: String, fontContext: Font.Context, width: CGFloat) -> NativeReaderRenderedArticle {
+    let blocks = ReadingBlocks(markdown: markdown) { _ in nil }
+    let configuration = NativeReaderRenderConfiguration(
+        typography: NativeReaderTypography(),
+        baseSize: NativeReaderTypography.defaultBodySize,
+        locale: .current,
+        colorScheme: .light,
+        fontContext: fontContext,
+        width: width,
+        displayScale: 2
+    )
+    return configuration.render(blocks, images: [:], codeHighlights: NativeReaderCodeHighlights())
+}
+```
 
-### Host integration
+## Host Integration
 
-1. Build `ReadingBlocks` from Markdown and supply `[String: NativeReaderImageFile]` keyed by model path.
-2. Create a `NativeReaderPosition` and `NativeReaderCodeHighlights`, opening the position with `NativeReaderPositionStore` and `NativeReaderPositionDelegate`.
-3. Create a `NativeReaderRenderConfiguration` and call its synchronous `render` method off the main actor.
-4. Display the result with `NativeReaderSurface`, passing `NativeReaderResources` for semantic colors and localized labels, and handle links and `NativeReaderCopyRequest` in the host.
-5. Supply a new model revision for translated blocks preserving original UTF-8 ranges, and call `show(headings:)` and `flush(waiting:)` as needed. Use `NativeReaderBitmap.renderedPNG` to export tables, formulas, or diagrams independently of viewport size.
+### `OozooWebReader`
+1. Create a `WebReaderImageOrigin` and `WebReaderImageHandler` to serve authorized local images over a custom scheme.
+2. Implement `WebReaderDelegate`, hold one `WebReaderSession` per view, and build the `WKWebView` with `session.configuration(images:)`.
+3. Call `session.load(html:in:)` or `session.update(in:fontSize:headerInset:active:)`, and `session.cancel()` on teardown.
+4. Customize colors and localized strings via `WebReaderTheme` and `WebReaderLabels`; use `WebReaderScripts` for heading navigation and speech highlighting.
 
-## Tests
+### `OozooNativeReader`
+1. Build `ReadingBlocks` from Markdown and provide `[String: NativeReaderImageFile]` keyed by model path.
+2. Create `NativeReaderPosition` and `NativeReaderCodeHighlights`, wiring `NativeReaderPositionStore` and `NativeReaderPositionDelegate`.
+3. Render `NativeReaderRenderConfiguration.render(_:images:codeHighlights:)` off the main actor.
+4. Display the result in `NativeReaderSurface` with `NativeReaderResources`, `NativeReaderActions`, and `NativeReaderHeader`. Use `NativeReaderBitmap.renderedPNG` to export tables, formulas, or diagrams independently of viewport size.
 
-Run `swift test --no-parallel` from this directory on macOS.
+## Testing
+
+Run the test suite on macOS with Swift 6.2 or later:
+
+```sh
+swift test --no-parallel
+```
+
+## Related
+
+- [OozooMarkdown](https://github.com/oozoofrog/OozooMarkdown) — Modular Swift libraries for GFM, LaTeX, code syntax, Mermaid, and document images.
+- [OozooHTML](https://github.com/oozoofrog/OozooHTML) — Zero-dependency pure Swift HTML5 parser, Readability article extractor, and HTML-to-Markdown converter.
+- [Devlog: Building Ribbonpage in 12 Days](https://oozoofrog.dev/blog/ribbonpage-12-day-devlog-en/)
+
+## License
+
+MIT. See [LICENSE](LICENSE).
