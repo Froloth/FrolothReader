@@ -1,12 +1,12 @@
 # OozooReader
 
-Two read-only Markdown reader libraries for Apple platforms built on [OozooMarkdown](https://github.com/oozoofrog/OozooMarkdown): an offline `WKWebView` reader (`OozooWebReader`) and a native TextKit 2 / CoreText reader (`OozooNativeReader`).
+OozooReader provides two read-only Markdown reader libraries for Apple platforms built on [OozooMarkdown](https://github.com/oozoofrog/OozooMarkdown). `OozooWebReader` renders pages in an offline `WKWebView`, and `OozooNativeReader` renders pages with TextKit 2 and CoreText.
 
 Parsing for Markdown, LaTeX, code syntax, and Mermaid stays in `OozooMarkdown`. `OozooReader` handles layout, drawing, text selection, copy menus, heading navigation, and scroll position sync. Neither module is a text editor.
 
-`Package.swift` declares iOS 26+ and macOS 26+ because `OozooNativeReader` uses iOS 26 / macOS 26 SwiftUI font APIs (`Font.Context` and `Font.resolve(in:)`). `OozooWebReader`'s source itself only uses iOS 16+ / macOS 13+ APIs. Built with Swift 6.2 (10 tests, MIT licensed).
+`Package.swift` declares iOS 26+ and macOS 26+ because `OozooNativeReader` uses the iOS 26 and macOS 26 SwiftUI font APIs `Font.Context` and `Font.resolve(in:)`. `OozooWebReader` source uses only iOS 16+ and macOS 13+ APIs. The package builds with Swift 6.2, includes 10 tests, and uses the MIT license.
 
-## Architecture Boundary
+## Architecture boundary
 
 ```text
 Markdown / HTML
@@ -29,8 +29,8 @@ Markdown / HTML
 
 | Product | Rendering engine | Platform |
 | --- | --- | --- |
-| `OozooWebReader` | Offline `WKWebView` with custom-scheme image loading, copy menus, and reading position sync | iOS 26+ / macOS 26+ (manifest); source uses iOS 16+ / macOS 13+ APIs |
-| `OozooNativeReader` | Native TextKit 2 surface, CoreText typesetting, SwiftDraw SVG, and attachment overlays | iOS 26+ / macOS 26+ |
+| `OozooWebReader` | Offline `WKWebView` with custom-scheme image loading, copy menus, and reading position sync | iOS 26+ and macOS 26+ in manifest; source uses iOS 16+ and macOS 13+ APIs |
+| `OozooNativeReader` | Native TextKit 2 view, CoreText typesetting, SwiftDraw SVG, and attachment overlays | iOS 26+ and macOS 26+ |
 
 ## Installation
 
@@ -52,7 +52,7 @@ targets: [
 ]
 ```
 
-## Quick Start
+## Quick start
 
 ### `OozooWebReader`
 
@@ -96,17 +96,17 @@ func renderArticle(markdown: String, fontContext: Font.Context, width: CGFloat) 
 }
 ```
 
-## Host Integration
+## Host integration
 
 ### `OozooWebReader`
 1. Create a `WebReaderImageOrigin` and `WebReaderImageHandler` to serve authorized local images over a custom scheme.
 2. Implement `WebReaderDelegate`, hold one `WebReaderSession` per view, and build the `WKWebView` with `session.configuration(images:)`.
 3. Call `session.load(html:in:)` or `session.update(in:fontSize:headerInset:active:)`, and `session.cancel()` on teardown.
-4. Customize colors and localized strings via `WebReaderTheme` and `WebReaderLabels`; use `WebReaderScripts` for heading navigation and speech highlighting.
+4. Customize colors and localized strings with `WebReaderTheme` and `WebReaderLabels`. Use `WebReaderScripts` for heading navigation and speech highlighting.
 
 ### `OozooNativeReader`
 1. Build `ReadingBlocks` from Markdown and provide `[String: NativeReaderImageFile]` keyed by model path.
-2. Create `NativeReaderPosition` and `NativeReaderCodeHighlights`, wiring `NativeReaderPositionStore` and `NativeReaderPositionDelegate`.
+2. Create `NativeReaderPosition` and `NativeReaderCodeHighlights`, and connect `NativeReaderPositionStore` and `NativeReaderPositionDelegate`.
 3. Render `NativeReaderRenderConfiguration.render(_:images:codeHighlights:)` off the main actor.
 4. Display the result in `NativeReaderSurface` with `NativeReaderResources`, `NativeReaderActions`, and `NativeReaderHeader`. Use `NativeReaderBitmap.renderedPNG` to export tables, formulas, or diagrams independently of viewport size.
 
@@ -120,8 +120,8 @@ swift test --no-parallel
 
 ## Related
 
-- [OozooMarkdown](https://github.com/oozoofrog/OozooMarkdown): Modular Swift libraries for GFM, LaTeX, code syntax, Mermaid, and document images.
-- [OozooHTML](https://github.com/oozoofrog/OozooHTML): Zero-dependency pure Swift HTML5 parser, Readability article extractor, and HTML-to-Markdown converter.
+- [OozooMarkdown](https://github.com/oozoofrog/OozooMarkdown) provides Swift libraries for GFM, LaTeX, code syntax, Mermaid, and document images.
+- [OozooHTML](https://github.com/oozoofrog/OozooHTML) is a zero-dependency pure Swift HTML5 parser, Readability article extractor, and HTML-to-Markdown converter.
 - [Devlog: Building Ribbonpage in 12 Days](https://oozoofrog.dev/blog/ribbonpage-12-day-devlog-en/)
 
 ## License
