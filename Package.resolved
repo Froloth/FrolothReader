@@ -1,5 +1,5 @@
 {
-  "originHash" : "0c3f21de0bcc451619db88c9890b1c27d2da9d1c44e753ec89b980acbe882acd",
+  "originHash" : "a732ed00a732a4cb407d94737e915fe0f7891f94dfdade6dedb1e86953136615",
   "pins" : [
     {
       "identity" : "oozoomarkdown",
@@ -24,7 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/swhitty/SwiftDraw",
       "state" : {
-        "revision" : "7a54105a4e3d3afd5d3da3fa736abc021c728428"
+        "revision" : "184372f0b9ca3f2b416e51e869ca93cfaed5c8a9",
+        "version" : "0.30.0"
       }
     }
   ],
