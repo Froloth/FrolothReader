@@ -1,12 +1,10 @@
 # OozooReader
 
-Two read-only Markdown reader libraries for Apple platforms — an offline `WKWebView` reader and a native TextKit 2 / CoreText reader — built on [OozooMarkdown](https://github.com/oozoofrog/OozooMarkdown).
+Two read-only Markdown reader libraries for Apple platforms built on [OozooMarkdown](https://github.com/oozoofrog/OozooMarkdown): an offline `WKWebView` reader (`OozooWebReader`) and a native TextKit 2 / CoreText reader (`OozooNativeReader`).
 
-- **Two products, one parsing layer**: pick `OozooWebReader` (offline `WKWebView`) or `OozooNativeReader` (TextKit 2 + CoreText + SwiftDraw SVG + viewport-mounted overlays).
-- **Strict parsing vs. rendering boundary**: Markdown, LaTeX, syntax, and Mermaid parsing stay in `OozooMarkdown`; `OozooReader` only handles layout, drawing, and reading interaction.
-- **Read-only by design**: built for reading, selection, copy menus, heading navigation, and scroll position sync — not text editing.
-- **Platform requirements**: `Package.swift` declares iOS 26+ / macOS 26+ because `OozooNativeReader` uses iOS 26 / macOS 26 SwiftUI typography APIs (`Font.Context` / `Font.resolve(in:)`). `OozooWebReader`'s source itself only requires iOS 16+ / macOS 13+ APIs.
-- **Swift 6.2 · 10 tests · MIT licensed**.
+Parsing for Markdown, LaTeX, code syntax, and Mermaid stays in `OozooMarkdown`. `OozooReader` handles layout, drawing, text selection, copy menus, heading navigation, and scroll position sync. Neither module is a text editor.
+
+`Package.swift` declares iOS 26+ and macOS 26+ because `OozooNativeReader` uses iOS 26 / macOS 26 SwiftUI font APIs (`Font.Context` and `Font.resolve(in:)`). `OozooWebReader`'s source itself only uses iOS 16+ / macOS 13+ APIs. Built with Swift 6.2 (10 tests, MIT licensed).
 
 ## Architecture Boundary
 
@@ -122,8 +120,8 @@ swift test --no-parallel
 
 ## Related
 
-- [OozooMarkdown](https://github.com/oozoofrog/OozooMarkdown) — Modular Swift libraries for GFM, LaTeX, code syntax, Mermaid, and document images.
-- [OozooHTML](https://github.com/oozoofrog/OozooHTML) — Zero-dependency pure Swift HTML5 parser, Readability article extractor, and HTML-to-Markdown converter.
+- [OozooMarkdown](https://github.com/oozoofrog/OozooMarkdown): Modular Swift libraries for GFM, LaTeX, code syntax, Mermaid, and document images.
+- [OozooHTML](https://github.com/oozoofrog/OozooHTML): Zero-dependency pure Swift HTML5 parser, Readability article extractor, and HTML-to-Markdown converter.
 - [Devlog: Building Ribbonpage in 12 Days](https://oozoofrog.dev/blog/ribbonpage-12-day-devlog-en/)
 
 ## License
