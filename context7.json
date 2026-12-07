@@ -1,5 +1,7 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
+  "url": "https://context7.com/oozoofrog/oozooreader",
+  "public_key": "pk_BAsNWGfvnx5marATUDX4J",
   "projectTitle": "OozooReader",
   "description": "Read-only Markdown reader libraries for iOS 26+ and macOS 26+ built on OozooMarkdown: OozooWebReader (offline WKWebView) and OozooNativeReader (TextKit 2 + CoreText).",
   "folders": [],
