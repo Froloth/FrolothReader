@@ -1,0 +1,28 @@
+# OozooReader
+
+> Read-only Markdown reader libraries for iOS 26+ and macOS 26+ built on OozooMarkdown: `OozooWebReader` (offline `WKWebView` with custom-scheme images) and `OozooNativeReader` (TextKit 2 + CoreText + SwiftDraw SVG).
+
+`OozooReader` handles layout, drawing, text selection, copy menus, heading navigation, speech highlighting, and scroll position sync. Parsing for Markdown, LaTeX, code syntax, and Mermaid stays in `OozooMarkdown`. Link only the product your app needs (`OozooWebReader` or `OozooNativeReader`). Swift 6.2 required; run tests on macOS with `swift test --no-parallel`.
+
+## Documentation
+
+- [AI Technical Reference](docs/ai-reference.md): Verified public APIs for `OozooWebReader` and `OozooNativeReader`, `@MainActor` vs off-main-actor concurrency contracts, custom-scheme image serving, and an end-to-end `OozooHTML` -> `OozooMarkdown` (`ReadingBlocks`) -> `OozooReader` pipeline example.
+- [README](README.md): Package overview, architecture boundary, installation, quick start, and host integration checklists.
+- [Agent Skill](skills/oozooreader/SKILL.md): Compact agent workflow instructions for choosing and integrating `OozooWebReader` or `OozooNativeReader`.
+- [Contributor Guide](AGENTS.md): Local build, `swift test --no-parallel` requirement, dependency boundaries, and concurrency invariants for modifying this repository.
+
+## Products
+
+- `OozooWebReader` (`Sources/OozooWebReader/`): Offline `WKWebView` reader (`WebReaderTemplate`, `WebReaderTheme`, `WebReaderLabels`, `WebReaderImageOrigin`, `WebReaderImageHandler`, `WebReaderSession`, `WebReaderDelegate`, `WebReaderScripts`). Manifest targets iOS 26+ / macOS 26+; source uses iOS 16+ / macOS 13+ APIs.
+- `OozooNativeReader` (`Sources/OozooNativeReader/`): Native TextKit 2 + CoreText reader (`NativeReaderRenderConfiguration`, `NativeReaderRenderedArticle`, `NativeReaderSurface`, `NativeReaderTypography`, `NativeReaderResources`, `NativeReaderImageFile`, `NativeReaderSVG`, `NativeReaderCodeHighlights`, `NativeReaderPosition`, `NativeReaderActions`, `NativeReaderBitmap`). Requires iOS 26+ / macOS 26+ (`Font.Context`, `Font.resolve(in:)`).
+
+## Key Invariants
+
+- Concurrency (`OozooWebReader`): `WebReaderDelegate`, `WebReaderSession`, `WebReaderImageHandler`, and `WebReaderScripts` view-control helpers are `@MainActor`; `WebReaderTemplate.render(...)` and value types (`WebReaderTheme`, `WebReaderLabels`, `WebReaderImageOrigin`, `WebReaderImage`, `WebReaderCopyImage`) are `Sendable` and safe off the main actor.
+- Concurrency (`OozooNativeReader`): Build `ReadingBlocks` and call `NativeReaderRenderConfiguration.render(_:images:codeHighlights:)` off the main actor; pass the frozen `NativeReaderRenderedArticle` (`@unchecked Sendable`) to `NativeReaderSurface` on `@MainActor`.
+- Security (`OozooWebReader`): Content JavaScript is disabled and CSP restricts `default-src 'none'; img-src <scheme>:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'`. `WebReaderImageOrigin` rejects `http`, `https`, `file`, `data`, `about`, `blob`, and `javascript`.
+
+## Related Packages
+
+- [OozooMarkdown](https://github.com/oozoofrog/OozooMarkdown): Parsing and models (`ReadingBlocks`, `ReadingMarkdown`, `OozooMarkdownImage`, `OozooLaTeX`, `OozooCodeSyntax`, `OozooMermaid`).
+- [OozooHTML](https://github.com/oozoofrog/OozooHTML): Pure Swift HTML5 parser, Mozilla Readability extractor, and HTML-to-Markdown converter.

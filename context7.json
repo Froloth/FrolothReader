@@ -1,0 +1,24 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "OozooReader",
+  "description": "Read-only Markdown reader libraries for iOS 26+ and macOS 26+ built on OozooMarkdown: OozooWebReader (offline WKWebView) and OozooNativeReader (TextKit 2 + CoreText).",
+  "folders": [],
+  "excludeFolders": [
+    "Tests",
+    "Tests/**",
+    ".build",
+    ".swiftpm"
+  ],
+  "excludeFiles": [
+    "LICENSE",
+    "Package.swift",
+    "Package.resolved"
+  ],
+  "rules": [
+    "Link only the needed SwiftPM product (OozooWebReader or OozooNativeReader); Package.swift requires .iOS(.v26), .macOS(.v26), and Swift 6.2.",
+    "WebReaderDelegate, WebReaderSession, WebReaderImageHandler, NativeReaderPosition, NativeReaderDisplay, NativeReaderBitmap, and internal NativeReaderMountedOverlays are @MainActor-isolated.",
+    "For OozooNativeReader, build ReadingBlocks and call NativeReaderRenderConfiguration.render(_:images:codeHighlights:) off the main actor; pass the frozen NativeReaderRenderedArticle (@unchecked Sendable) to NativeReaderSurface on @MainActor.",
+    "For OozooWebReader images, create a custom-scheme WebReaderImageOrigin (rejects http, https, file, data, about, blob, javascript) and serve local bytes via WebReaderImageHandler.",
+    "Run the test suite on macOS with swift test --no-parallel."
+  ]
+}
