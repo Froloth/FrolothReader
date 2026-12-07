@@ -2,35 +2,35 @@
 import PackageDescription
 
 let package = Package(
-    name: "OozooReader",
+    name: "FrolothReader",
     platforms: [.iOS(.v26), .macOS(.v26)],
     products: [
-        .library(name: "OozooWebReader", targets: ["OozooWebReader"]),
-        .library(name: "OozooNativeReader", targets: ["OozooNativeReader"])
+        .library(name: "FrolothWebReader", targets: ["FrolothWebReader"]),
+        .library(name: "FrolothNativeReader", targets: ["FrolothNativeReader"])
     ],
     dependencies: [
-        .package(url: "https://github.com/oozoofrog/OozooMarkdown.git", from: "0.1.0"),
+        .package(url: "https://github.com/Froloth/FrolothMarkdown.git", from: "0.2.0"),
         .package(url: "https://github.com/swhitty/SwiftDraw", from: "0.30.0")
     ],
     targets: [
         .target(
-            name: "OozooWebReader",
+            name: "FrolothWebReader",
             dependencies: [
-                .product(name: "OozooMarkdown", package: "OozooMarkdown")
+                .product(name: "FrolothMarkdown", package: "FrolothMarkdown")
             ]
         ),
         .target(
-            name: "OozooNativeReader",
+            name: "FrolothNativeReader",
             dependencies: [
-                .product(name: "OozooMarkdown", package: "OozooMarkdown"),
-                .product(name: "OozooMarkdownImage", package: "OozooMarkdown"),
-                .product(name: "OozooLaTeX", package: "OozooMarkdown"),
-                .product(name: "OozooMermaid", package: "OozooMarkdown"),
-                .product(name: "OozooCodeSyntax", package: "OozooMarkdown"),
+                .product(name: "FrolothMarkdown", package: "FrolothMarkdown"),
+                .product(name: "FrolothMarkdownImage", package: "FrolothMarkdown"),
+                .product(name: "FrolothLaTeX", package: "FrolothMarkdown"),
+                .product(name: "FrolothMermaid", package: "FrolothMarkdown"),
+                .product(name: "FrolothCodeSyntax", package: "FrolothMarkdown"),
                 "SwiftDraw"
             ]
         ),
-        .testTarget(name: "OozooWebReaderTests", dependencies: ["OozooWebReader"]),
-        .testTarget(name: "OozooNativeReaderTests", dependencies: ["OozooNativeReader"])
+        .testTarget(name: "FrolothWebReaderTests", dependencies: ["FrolothWebReader"]),
+        .testTarget(name: "FrolothNativeReaderTests", dependencies: ["FrolothNativeReader"])
     ]
 )

@@ -1,13 +1,13 @@
 {
-  "originHash" : "a732ed00a732a4cb407d94737e915fe0f7891f94dfdade6dedb1e86953136615",
+  "originHash" : "fbc0e50c30747b530f952802b5dc2e6c9fb7d9281da8801b84b3e4b1bf9bf435",
   "pins" : [
     {
-      "identity" : "oozoomarkdown",
+      "identity" : "frolothmarkdown",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/oozoofrog/OozooMarkdown.git",
+      "location" : "https://github.com/Froloth/FrolothMarkdown.git",
       "state" : {
-        "revision" : "b1064462a263d87e817755924def29ed2ba6a9ab",
-        "version" : "0.1.0"
+        "revision" : "39295bc1f67918b70c8195e71cf973a41ff5ab90",
+        "version" : "0.2.0"
       }
     },
     {

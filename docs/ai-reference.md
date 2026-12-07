@@ -1,17 +1,17 @@
-# OozooReader AI Technical Reference
+# FrolothReader AI Technical Reference
 
-Verified against `Package.swift`, `README.md`, `Sources/OozooWebReader/`, and `Sources/OozooNativeReader/`.
+Verified against `Package.swift`, `README.md`, `Sources/FrolothWebReader/`, and `Sources/FrolothNativeReader/`.
 
 ## 1. Package Overview & Platform Requirements
 
 - **Swift tools version**: `6.2`
 - **Declared platforms**: `.iOS(.v26)`, `.macOS(.v26)`
 - **Dependencies**:
-  - `OozooMarkdown` (`https://github.com/oozoofrog/OozooMarkdown.git`, `from: "0.1.0"`):
-    - `OozooWebReader` links `OozooMarkdown` only.
-    - `OozooNativeReader` links `OozooMarkdown`, `OozooMarkdownImage`, `OozooLaTeX`, `OozooMermaid`, `OozooCodeSyntax`.
-  - `SwiftDraw` (`https://github.com/swhitty/SwiftDraw`, `from: "0.30.0"`): linked by `OozooNativeReader` only.
-- **Scope**: Read-only Markdown readers (layout, drawing, selection, copy menus, heading navigation, speech highlighting, scroll position sync). Parsing stays in `OozooMarkdown`. Neither product is a text editor.
+  - `FrolothMarkdown` (`https://github.com/Froloth/FrolothMarkdown.git`, `from: "0.2.0"`):
+    - `FrolothWebReader` links `FrolothMarkdown` only.
+    - `FrolothNativeReader` links `FrolothMarkdown`, `FrolothMarkdownImage`, `FrolothLaTeX`, `FrolothMermaid`, `FrolothCodeSyntax`.
+  - `SwiftDraw` (`https://github.com/swhitty/SwiftDraw`, `from: "0.30.0"`): linked by `FrolothNativeReader` only.
+- **Scope**: Read-only Markdown readers (layout, drawing, selection, copy menus, heading navigation, speech highlighting, scroll position sync). Parsing stays in `FrolothMarkdown`. Neither product is a text editor.
 
 ### Choosing a Product
 
@@ -19,14 +19,14 @@ Link **only** the product your target needs in `Package.swift`:
 
 | Product | Engine | Dependencies | Platform Notes | Best For |
 | --- | --- | --- | --- | --- |
-| `OozooWebReader` | Offline `WKWebView` with custom-scheme image serving and injected JS scripts | `OozooMarkdown` | Manifest declares iOS 26+ / macOS 26+; source uses iOS 16+ / macOS 13+ APIs | Lightweight HTML/CSS rendering, print/desktop styles, WebKit-backed text selection |
-| `OozooNativeReader` | Native TextKit 2 (`NSTextView`/`UITextView`) + CoreText + SwiftDraw SVG + SwiftUI `NativeReaderSurface` | `OozooMarkdown` (all 5 products) + `SwiftDraw` | Requires iOS 26+ / macOS 26+ (`Font.Context` and `Font.resolve(in:)`) | Native scroll physics, CoreText math/tables/Mermaid overlays, translation position remapping, PNG bitmap export |
+| `FrolothWebReader` | Offline `WKWebView` with custom-scheme image serving and injected JS scripts | `FrolothMarkdown` | Manifest declares iOS 26+ / macOS 26+; source uses iOS 16+ / macOS 13+ APIs | Lightweight HTML/CSS rendering, print/desktop styles, WebKit-backed text selection |
+| `FrolothNativeReader` | Native TextKit 2 (`NSTextView`/`UITextView`) + CoreText + SwiftDraw SVG + SwiftUI `NativeReaderSurface` | `FrolothMarkdown` (all 5 products) + `SwiftDraw` | Requires iOS 26+ / macOS 26+ (`Font.Context` and `Font.resolve(in:)`) | Native scroll physics, CoreText math/tables/Mermaid overlays, translation position remapping, PNG bitmap export |
 
 ---
 
 ## 2. Concurrency & Isolation Contracts
 
-### `OozooWebReader`
+### `FrolothWebReader`
 
 | Symbol | Isolation / Sendability | Usage Rule |
 | --- | --- | --- |
@@ -38,9 +38,9 @@ Link **only** the product your target needs in `Package.swift`:
 | `WebReaderScripts` view controls (`showHeading`, `setHeadingTop`, `setHeaderInset`, `setFontSize`) | `@MainActor` | Call on `@MainActor` with the live `WKWebView`. |
 | `WebReaderScripts` string builders (`selectionCopyScript(origin:)`, `webReaderPositionScript`, `macReaderScript`, `speechTextScript`, `speechHighlightScript(index:)`) | Non-isolated | Pure JS strings/builders. |
 
-### `OozooNativeReader`
+### `FrolothNativeReader`
 
-**Primary rendering contract**: Build `ReadingBlocks` (`OozooMarkdown`) and call `NativeReaderRenderConfiguration.render(_:images:codeHighlights:)` **off the main actor** (e.g., `Task.detached` or a background actor). The worker owns the renderer and mutable buffers and returns a frozen `NativeReaderRenderedArticle` (`@unchecked Sendable`). Pass that frozen article to `NativeReaderSurface` on `@MainActor`, which installs it into TextKit 2 storage.
+**Primary rendering contract**: Build `ReadingBlocks` (`FrolothMarkdown`) and call `NativeReaderRenderConfiguration.render(_:images:codeHighlights:)` **off the main actor** (e.g., `Task.detached` or a background actor). The worker owns the renderer and mutable buffers and returns a frozen `NativeReaderRenderedArticle` (`@unchecked Sendable`). Pass that frozen article to `NativeReaderSurface` on `@MainActor`, which installs it into TextKit 2 storage.
 
 | Symbol | Isolation / Sendability | Usage Rule |
 | --- | --- | --- |
@@ -52,11 +52,11 @@ Link **only** the product your target needs in `Package.swift`:
 | `NativeReaderBitmap` (`renderedPNG(...)`) | `@MainActor` | Call from `@MainActor` (internal parsing/PNG encoding hops to `Task.detached`). |
 | `NativeReaderSurface` (`View`), `NativeReaderPosition`, `NativeReaderPositionDelegate`, `NativeReaderPositionStore`, `NativeReaderDisplay`, `NativeReaderVisibleSource` | `@MainActor` | UI / scroll / heading / position state owned on `@MainActor`. |
 | `NativeReaderActions.copy`, `NativeReaderHeader.install` (iOS) | `@MainActor` closures | Invoked on `@MainActor`. `NativeReaderActions.logRender` is `@Sendable` (called from background image-patch workers). |
-| `NativeReaderMountedOverlays` (internal) | `@MainActor` | Internal overlay mount coordinator inside `OozooNativeReader`; must stay `@MainActor`-isolated. |
+| `NativeReaderMountedOverlays` (internal) | `@MainActor` | Internal overlay mount coordinator inside `FrolothNativeReader`; must stay `@MainActor`-isolated. |
 
 ---
 
-## 3. `OozooWebReader` API & Custom-Scheme Image Setup
+## 3. `FrolothWebReader` API & Custom-Scheme Image Setup
 
 ### Security & Custom-Scheme Rules
 
@@ -73,7 +73,7 @@ Link **only** the product your target needs in `Package.swift`:
    `default-src 'none'; img-src <origin.scheme>:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'`
 5. Any Markdown image whose `imageURL` closure returns `nil` or a URL outside `origin` is replaced with `<span class="unavailable">...</span>` using `labels.missingImage`.
 
-### Public Signatures (`Sources/OozooWebReader/`)
+### Public Signatures (`Sources/FrolothWebReader/`)
 
 ```swift
 // Origin & local image handler
@@ -196,17 +196,17 @@ public enum WebReaderScripts {
     @MainActor public static func setFontSize(_ size: Double, topInset: Double, in view: WKWebView)
 }
 
-// OozooMarkdown extension in OozooWebReader
+// FrolothMarkdown extension in FrolothWebReader
 extension ReadingBlocks {
     public var copyControlSources: [String?] { get }
 }
 ```
 
-### Custom-Scheme Setup Example (`OozooWebReader`)
+### Custom-Scheme Setup Example (`FrolothWebReader`)
 
 ```swift
 import Foundation
-import OozooWebReader
+import FrolothWebReader
 import WebKit
 
 @MainActor
@@ -228,9 +228,9 @@ func makeWebReaderView(
 
 ---
 
-## 4. `OozooNativeReader` API Reference
+## 4. `FrolothNativeReader` API Reference
 
-### Public Signatures (`Sources/OozooNativeReader/`)
+### Public Signatures (`Sources/FrolothNativeReader/`)
 
 ```swift
 // Platform typealiases
@@ -406,26 +406,26 @@ When `images` passed to `NativeReaderSurface` changes after initial install, `Na
 
 ---
 
-## 5. End-to-End Pipeline: `OozooHTML` -> `OozooMarkdown` (`ReadingBlocks`) -> `OozooReader`
+## 5. End-to-End Pipeline: `FrolothHTML` -> `FrolothMarkdown` (`ReadingBlocks`) -> `FrolothReader`
 
 This example uses three separate packages; cross-package symbols are annotated inline:
 
-- **`OozooHTML`** (separate package): `HTMLParser.parse(_:)`, `Readability.isProbablyReaderable(_:)`, `Readability.parse(_:url:)`, `HTMLMarkdownConverter.convert(_:baseURL:)`
-- **`OozooMarkdown`** (dependency of `OozooReader`): `ReadingBlocks(markdown:baseURL:image:)`, `ReadingImage.Location`
-- **`OozooReader`** (this package): `OozooNativeReader` (`NativeReaderRenderConfiguration`, `NativeReaderRenderedArticle`, `NativeReaderSurface`, `NativeReaderPosition`, `NativeReaderActions`, `NativeReaderCodeHighlights`, `NativeReaderHeader`, `NativeReaderTypography`) or `OozooWebReader` (`WebReaderImageOrigin`, `WebReaderTemplate`, `WebReaderTheme`)
+- **`FrolothHTML`** (separate package): `HTMLParser.parse(_:)`, `Readability.isProbablyReaderable(_:)`, `Readability.parse(_:url:)`, `HTMLMarkdownConverter.convert(_:baseURL:)`
+- **`FrolothMarkdown`** (dependency of `FrolothReader`): `ReadingBlocks(markdown:baseURL:image:)`, `ReadingImage.Location`
+- **`FrolothReader`** (this package): `FrolothNativeReader` (`NativeReaderRenderConfiguration`, `NativeReaderRenderedArticle`, `NativeReaderSurface`, `NativeReaderPosition`, `NativeReaderActions`, `NativeReaderCodeHighlights`, `NativeReaderHeader`, `NativeReaderTypography`) or `FrolothWebReader` (`WebReaderImageOrigin`, `WebReaderTemplate`, `WebReaderTheme`)
 
 ### Step 1 & 2 (Off Main Actor): Extract HTML -> Markdown -> `ReadingBlocks` -> Render
 
 ```swift
 import Foundation
-import OozooHTML          // Cross-package: HTMLParser, Readability, HTMLMarkdownConverter
-import OozooMarkdown      // Cross-package: ReadingBlocks, ReadingImage
-import OozooNativeReader  // This package
+import FrolothHTML          // Cross-package: HTMLParser, Readability, HTMLMarkdownConverter
+import FrolothMarkdown      // Cross-package: ReadingBlocks, ReadingImage
+import FrolothNativeReader  // This package
 import SwiftUI
 
 struct PreparedArticle: Sendable {
-    let blocks: ReadingBlocks                  // OozooMarkdown
-    let rendered: NativeReaderRenderedArticle  // OozooNativeReader (@unchecked Sendable)
+    let blocks: ReadingBlocks                  // FrolothMarkdown
+    let rendered: NativeReaderRenderedArticle  // FrolothNativeReader (@unchecked Sendable)
 }
 
 func prepareNativeArticle(
@@ -439,7 +439,7 @@ func prepareNativeArticle(
     codeHighlights: NativeReaderCodeHighlights
 ) async throws -> PreparedArticle? {
     try await Task.detached(priority: .userInitiated) {
-        // 1. OozooHTML: Parse HTML5, extract article with Readability, convert to Markdown.
+        // 1. FrolothHTML: Parse HTML5, extract article with Readability, convert to Markdown.
         // Note: Readability.parse mutates `document`.
         let document = HTMLParser.parse(rawHTML)
         guard Readability.isProbablyReaderable(document),
@@ -448,12 +448,12 @@ func prepareNativeArticle(
         }
         let markdown = HTMLMarkdownConverter.convert(extracted.content, baseURL: sourceURL).markdown
 
-        // 2. OozooMarkdown: Parse GFM + math + footnotes into ReadingBlocks.
+        // 2. FrolothMarkdown: Parse GFM + math + footnotes into ReadingBlocks.
         let blocks = ReadingBlocks(markdown: markdown, baseURL: sourceURL) { path in
             ReadingImage.Location(path: path, isAvailable: images[path] != nil)
         }
 
-        // 3. OozooNativeReader: Render frozen article off the main actor.
+        // 3. FrolothNativeReader: Render frozen article off the main actor.
         let config = NativeReaderRenderConfiguration(
             typography: NativeReaderTypography(),
             baseSize: NativeReaderTypography.defaultBodySize,
@@ -472,8 +472,8 @@ func prepareNativeArticle(
 ### Step 3 (`@MainActor`): Display in `NativeReaderSurface`
 
 ```swift
-import OozooMarkdown
-import OozooNativeReader
+import FrolothMarkdown
+import FrolothNativeReader
 import SwiftUI
 
 @MainActor
@@ -507,11 +507,11 @@ struct ArticleReaderView: View {
 }
 ```
 
-### Alternative Step 3 (`OozooWebReader`): Render Markdown to Offline `WKWebView` HTML
+### Alternative Step 3 (`FrolothWebReader`): Render Markdown to Offline `WKWebView` HTML
 
 ```swift
 import Foundation
-import OozooWebReader
+import FrolothWebReader
 
 func prepareWebArticleHTML(
     markdown: String,
