@@ -38,7 +38,7 @@ Add `FrolothReader` to your `Package.swift` and link only the reader product you
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/Froloth/FrolothReader.git", from: "0.2.0")
+    .package(url: "https://github.com/Froloth/FrolothReader.git", from: "0.3.0")
 ],
 targets: [
     .target(

@@ -7,7 +7,7 @@ Verified against `Package.swift`, `README.md`, `Sources/FrolothWebReader/`, and 
 - **Swift tools version**: `6.2`
 - **Declared platforms**: `.iOS(.v26)`, `.macOS(.v26)`
 - **Dependencies**:
-  - `FrolothMarkdown` (`https://github.com/Froloth/FrolothMarkdown.git`, `from: "0.2.0"`):
+  - `FrolothMarkdown` (`https://github.com/Froloth/FrolothMarkdown.git`, `from: "0.3.0"`):
     - `FrolothWebReader` links `FrolothMarkdown` only.
     - `FrolothNativeReader` links `FrolothMarkdown`, `FrolothMarkdownImage`, `FrolothLaTeX`, `FrolothMermaid`, `FrolothCodeSyntax`.
   - `SwiftDraw` (`https://github.com/swhitty/SwiftDraw`, `from: "0.30.0"`): linked by `FrolothNativeReader` only.
