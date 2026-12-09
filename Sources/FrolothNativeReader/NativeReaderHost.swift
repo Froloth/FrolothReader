@@ -255,12 +255,6 @@ final class NativeReaderHost: NativeReaderText, NativeReaderNavigating {
     }
     weak var display: (any NativeReaderDisplay)?
     private var updatePending = false
-    private(set) var isUserScrolling = false
-    nonisolated(unsafe) private var scrollObservers: [NSObjectProtocol] = []
-
-    deinit {
-        for observer in scrollObservers { NotificationCenter.default.removeObserver(observer) }
-    }
     weak var headerView: UIView? {
         didSet {
             if oldValue !== headerView, oldValue?.superview === self { oldValue?.removeFromSuperview() }
