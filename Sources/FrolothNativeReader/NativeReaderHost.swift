@@ -70,6 +70,12 @@ final class NativeReaderHost: NativeReaderCanvas, NativeReaderNavigating {
         }
     }
     private var updatePending = false
+    private(set) var isUserScrolling = false
+    nonisolated(unsafe) private var scrollObservers: [NSObjectProtocol] = []
+
+    deinit {
+        for observer in scrollObservers { NotificationCenter.default.removeObserver(observer) }
+    }
     var headerInset: CGFloat = 0 {
         didSet {
             guard headerInset != oldValue else { return }
@@ -110,6 +116,20 @@ final class NativeReaderHost: NativeReaderCanvas, NativeReaderNavigating {
             self?.scheduleOverlays()
             self?.position?.scrolled()
         }
+        let center = NotificationCenter.default
+        scrollObservers = [
+            center.addObserver(forName: NSScrollView.willStartLiveScrollNotification, object: scrollView,
+                               queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.isUserScrolling = true }
+            },
+            center.addObserver(forName: NSScrollView.didEndLiveScrollNotification, object: scrollView,
+                               queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.isUserScrolling = false
+                    self?.position?.advance()
+                }
+            }
+        ]
         textView.onLayout = { [weak self] in self?.scheduleOverlays() }
     }
 
@@ -170,6 +190,7 @@ final class NativeReaderHost: NativeReaderCanvas, NativeReaderNavigating {
         guard window != nil, !isArticleHidden else { return }
         textView.layoutSubtreeIfNeeded()
         textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
+        overlays.invalidateViewport()
         position?.updateHeader()
         updateOverlays()
     }
@@ -234,6 +255,12 @@ final class NativeReaderHost: NativeReaderText, NativeReaderNavigating {
     }
     weak var display: (any NativeReaderDisplay)?
     private var updatePending = false
+    private(set) var isUserScrolling = false
+    nonisolated(unsafe) private var scrollObservers: [NSObjectProtocol] = []
+
+    deinit {
+        for observer in scrollObservers { NotificationCenter.default.removeObserver(observer) }
+    }
     weak var headerView: UIView? {
         didSet {
             if oldValue !== headerView, oldValue?.superview === self { oldValue?.removeFromSuperview() }
@@ -253,6 +280,7 @@ final class NativeReaderHost: NativeReaderText, NativeReaderNavigating {
         didSet { position?.attach(self) }
     }
     var articleText: NativeReaderText { self }
+    var isUserScrolling: Bool { isTracking || isDragging || isDecelerating }
     var readingRect: CGRect {
         var insets = adjustedContentInset
         insets.top -= headerInset
@@ -316,6 +344,7 @@ final class NativeReaderHost: NativeReaderText, NativeReaderNavigating {
         guard window != nil, !isArticleHidden else { return }
         layoutIfNeeded()
         textLayoutManager?.textViewportLayoutController.layoutViewport()
+        overlays?.invalidateViewport()
         position?.updateHeader()
         updateOverlays()
     }

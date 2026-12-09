@@ -74,6 +74,9 @@ public final class NativeReaderPosition {
     private static let stepLength = 2_000
     /// The time that one layout step may take. Tests shorten it to check what a step must reach.
     static var layoutBudget = Duration.milliseconds(8)
+    /// The lighter budget for idle background layout after scrolling settles.
+    static var deferredLayoutBudget = Duration.milliseconds(3)
+    private static let deferredStepDelay = Duration.milliseconds(16)
     /// The web reader reports its position this long after the last scroll event.
     private static let reportDelay = Duration.milliseconds(250)
 
@@ -100,10 +103,17 @@ public final class NativeReaderPosition {
     private var stepIsScheduled = false
     private var reportTimer: Task<Void, Never>?
     private var reportsWhenLaidOut = false
+    private var lastHeaderState: (offset: CGFloat, height: CGFloat, viewport: CGFloat)?
 
     private var isHidden: Bool { awaitsSaved || restoring != nil || !topLineIsPlaced }
+    private var needsImmediateLayout: Bool {
+        pendingHeading != nil || (restoring ?? 0) > 0 || !topLineIsPlaced
+    }
+    private var canRunDeferredLayout: Bool {
+        reportsWhenLaidOut && reportTimer == nil && host?.isUserScrolling != true
+    }
     private var needsFullLayout: Bool {
-        pendingHeading != nil || (restoring ?? 0) > 0 || !topLineIsPlaced || reportsWhenLaidOut
+        needsImmediateLayout || canRunDeferredLayout
     }
 
     func attach(_ host: any NativeReaderNavigating) {
@@ -115,6 +125,7 @@ public final class NativeReaderPosition {
     public func open(_ store: any NativeReaderPositionStore, header: any NativeReaderPositionDelegate) async {
         self.store = store
         self.header = header
+        lastHeaderState = nil
         header.setHeadings(headings)
         header.setHeadingJump { [weak self] id in
             self?.pendingHeading = id
@@ -156,6 +167,7 @@ public final class NativeReaderPosition {
             topLineIsPlaced = topLine == nil
         }
         layOutAgain()
+        lastHeaderState = nil
         step()
     }
 
@@ -197,9 +209,11 @@ public final class NativeReaderPosition {
         guard let host, !stepIsScheduled, host.articleText.displayedText.length > 0 else { return }
         guard isHidden || (needsFullLayout && !isLaidOut(host)) || containerWidth(of: host) != width else { return }
         stepIsScheduled = true
+        let delay: Duration = needsImmediateLayout || isHidden || containerWidth(of: host) != width
+            ? .milliseconds(1) : Self.deferredStepDelay
         // The pause lets input and drawing run between steps.
         Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(1), tolerance: .zero)
+            try? await Task.sleep(for: delay, tolerance: .zero)
             self?.stepIsScheduled = false
             self?.step()
         }
@@ -207,9 +221,16 @@ public final class NativeReaderPosition {
 
     func updateHeader() {
         guard let header, let host, !isHidden else { return }
-        header.updateScroll(host.scrollOffset + host.headerInset)
+        let scrollOffset = host.scrollOffset
+        let viewport = host.readingRect.height
+        let height = host.articleHeight
+        if let last = lastHeaderState, last.offset == scrollOffset, last.height == height, last.viewport == viewport {
+            return
+        }
+        lastHeaderState = (scrollOffset, height, viewport)
+        header.updateScroll(scrollOffset + host.headerInset)
         guard !host.readingRect.isEmpty else { return }
-        header.updateProgress(host.scroll.progress(at: host.scrollOffset))
+        header.updateProgress(ReadingScroll(contentHeight: height, viewportHeight: viewport).progress(at: scrollOffset))
         updateHeading()
     }
 
@@ -268,7 +289,9 @@ public final class NativeReaderPosition {
         }
         scrolled()
         updateTopLine()
+        let laidOutBefore = laidOut
         if needsFullLayout, !isLaidOut(host) {
+            let budget = needsImmediateLayout ? Self.layoutBudget : Self.deferredLayoutBudget
             // TextKit moves the viewport when text above it gets its real height. `place` puts it back.
             keepingPosition {
                 // Lay out at least past the top line in this step, so a text replacement such as a translation
@@ -276,14 +299,14 @@ public final class NativeReaderPosition {
                 let minimumEnd = topLineIsPlaced
                     ? 0
                     : min(host.articleText.displayedText.length, (topLine?.offset ?? 0) + Self.stepLength)
-                layOut(host, minimumEnd: minimumEnd, until: ContinuousClock.now + Self.layoutBudget)
+                layOut(host, minimumEnd: minimumEnd, until: ContinuousClock.now + budget)
                 host.updateScrollRange()
             }
         }
-        place(in: host)
+        place(in: host, laidOutBefore: laidOutBefore)
         if needsFullLayout, !isLaidOut(host) {
             advance()
-        } else if reportsWhenLaidOut, !isHidden {
+        } else if reportsWhenLaidOut, !isHidden, isLaidOut(host) {
             report()
         }
         updateHeading()
@@ -306,7 +329,7 @@ public final class NativeReaderPosition {
         }
     }
 
-    private func place(in host: any NativeReaderNavigating) {
+    private func place(in host: any NativeReaderNavigating, laidOutBefore: Int = 0) {
         if let pendingHeading, isLaidOut(host) {
             navigate { host.navigation.showHeading(pendingHeading) }
             jumped = (pendingHeading, host.scrollOffset + host.headerInset)
@@ -322,12 +345,17 @@ public final class NativeReaderPosition {
             }
         } else if let topLine {
             let isReached = laidOut > topLine.offset || isLaidOut(host)
-            if isReached || topLineIsPlaced, let top = topLine.position(after: [], in: host.articleText) {
+            let laidOutAboveTopLine = laidOutBefore <= topLine.offset
+            if (!topLineIsPlaced && isReached) || (topLineIsPlaced && laidOutAboveTopLine),
+               let top = topLine.position(after: [], in: host.articleText) {
                 move(host, to: top + host.articleText.textOrigin.y)
             }
             if isReached { topLineIsPlaced = true }
         }
-        host.isArticleHidden = isHidden
+        if host.isArticleHidden != isHidden {
+            host.isArticleHidden = isHidden
+            lastHeaderState = nil
+        }
     }
 
     private func move(_ host: any NativeReaderNavigating, to top: CGFloat) {
@@ -343,6 +371,10 @@ public final class NativeReaderPosition {
             try? await Task.sleep(for: Self.reportDelay)
             guard !Task.isCancelled, let self, let host = self.host else { return }
             self.reportTimer = nil
+            if host.isUserScrolling {
+                self.scheduleReport()
+                return
+            }
             self.updateTopLine()
             if self.isLaidOut(host) {
                 self.report()
@@ -368,6 +400,7 @@ extension NativeReaderPosition {
     /// Gives the contents the headings of the article. The titles then show the section at the top.
     public func show(headings: [ReadingHeading]) {
         self.headings = headings
+        lastHeaderState = nil
         header?.setHeadings(headings)
         updateHeading()
     }

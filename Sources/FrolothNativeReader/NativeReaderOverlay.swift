@@ -26,6 +26,13 @@ struct NativeReaderOverlay {
         case image(NativeReaderImageView.Content)
         case mermaid(NativeReaderMermaid)
         case math(NativeReaderPlatformImage)
+
+        var needsImageVisibility: Bool {
+            switch self {
+            case .image, .table: true
+            case .code, .mermaid, .math: false
+            }
+        }
     }
 
     static let codePadding = CGSize(width: 12, height: 8)
@@ -253,8 +260,9 @@ final class NativeReaderOverlayScrollView: NSScrollView {
     }
 
     func place(in frame: CGRect) {
-        self.frame = frame
-        hasHorizontalScroller = (documentView?.frame.width ?? 0) > frame.width
+        if self.frame != frame { self.frame = frame }
+        let scrolls = (documentView?.frame.width ?? 0) > frame.width
+        if hasHorizontalScroller != scrolls { hasHorizontalScroller = scrolls }
     }
 
     /// Keyboard and VoiceOver users open the context menu of the item with the Show Menu action.
@@ -320,8 +328,9 @@ final class NativeReaderOverlayScrollView: UIScrollView {
     }
 
     func place(in frame: CGRect) {
-        self.frame = frame
-        showsHorizontalScrollIndicator = contentSize.width > frame.width
+        if self.frame != frame { self.frame = frame }
+        let scrolls = contentSize.width > frame.width
+        if showsHorizontalScrollIndicator != scrolls { showsHorizontalScrollIndicator = scrolls }
     }
 
     var horizontalOffset: CGFloat {

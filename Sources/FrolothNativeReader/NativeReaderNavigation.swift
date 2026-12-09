@@ -30,6 +30,12 @@ protocol NativeReaderNavigating: AnyObject {
     var isArticleHidden: Bool { get set }
     /// Makes the scroll range follow text that was laid out outside the viewport.
     func updateScrollRange()
+    /// Whether the reader is currently tracking a touch/gesture or decelerating.
+    var isUserScrolling: Bool { get }
+}
+
+extension NativeReaderNavigating {
+    var isUserScrolling: Bool { false }
 }
 
 /// Link activation, footnote scrolling and keyboard focus for the article and the text of its overlays.

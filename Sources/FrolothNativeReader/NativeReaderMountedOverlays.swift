@@ -16,6 +16,9 @@ final class NativeReaderMountedOverlays {
     private var slots: [(offset: Int, slot: NativeReaderOverlaySlot)] = []
     private var views: [Int: NativeReaderOverlayScrollView] = [:]
     private var horizontalOffsets: [Range<Int>: CGFloat] = [:]
+    private var lastViewport: (visible: CGRect, origin: CGPoint, lower: Int, upper: Int)?
+
+    func invalidateViewport() { lastViewport = nil }
 
     /// Takes the slots of new article text. `keepOffsets` keeps the horizontal scroll of each item.
     /// `keepViews` keeps each mounted view whose item has the same source range and draws the same content in the
@@ -28,6 +31,7 @@ final class NativeReaderMountedOverlays {
             for (offset, slot) in slots { unmount(offset, slot: slot) }
             if !keepOffsets { horizontalOffsets.removeAll() }
             slots = newSlots
+            lastViewport = nil
             return
         }
         var pool: [Range<Int>: [(slot: NativeReaderOverlaySlot, view: NativeReaderOverlayScrollView)]] = [:]
@@ -51,6 +55,7 @@ final class NativeReaderMountedOverlays {
         }
         slots = newSlots
         views = nextViews
+        lastViewport = nil
     }
 
     /// Whether a mounted view of `old` can show `new` without a change.
@@ -85,6 +90,7 @@ final class NativeReaderMountedOverlays {
             views = updated
             NativeReaderOverlaySlot.enumerate(in: edit.text) { slots.append((edit.range.location + $0, $1)) }
         }
+        lastViewport = nil
     }
 
     /// - Parameter anchor: On iPhone, overlays go right above this view, below the scroll edge effect.
@@ -98,12 +104,17 @@ final class NativeReaderMountedOverlays {
         let start = manager.documentRange.location
         let lower = content.offset(from: start, to: range.location)
         let upper = content.offset(from: start, to: range.endLocation)
+        if let lastViewport, lastViewport.visible == visible, lastViewport.origin == origin,
+           lastViewport.lower == lower, lastViewport.upper == upper { return }
+        var hasUnresolved = false
+        var windowVisible: CGRect?
         for (offset, slot) in slots {
             guard offset >= lower, offset < upper else {
                 unmount(offset, slot: slot)
                 continue
             }
             guard let frame = NativeReaderOverlaySlot.frame(at: offset, in: manager) else {
+                hasUnresolved = true
                 unmount(offset, slot: slot)
                 continue
             }
@@ -127,8 +138,13 @@ final class NativeReaderMountedOverlays {
                 overlay.horizontalOffset = horizontalOffsets[slot.sourceRange, default: 0]
                 views[offset] = overlay
             }
-            overlay.showImages(in: textView.convert(visible, to: nil), display: display)
+            if slot.overlay.content.needsImageVisibility {
+                let targetVisible = windowVisible ?? textView.convert(visible, to: nil)
+                windowVisible = targetVisible
+                overlay.showImages(in: targetVisible, display: display)
+            }
         }
+        lastViewport = hasUnresolved ? nil : (visible, origin, lower, upper)
     }
 
     private func unmount(_ offset: Int, slot: NativeReaderOverlaySlot) {
@@ -139,6 +155,7 @@ final class NativeReaderMountedOverlays {
     }
     func remove() {
         for (offset, slot) in slots { unmount(offset, slot: slot) }
+        lastViewport = nil
     }
     func view(at offset: Int) -> NativeReaderOverlayScrollView? { views[offset] }
 }

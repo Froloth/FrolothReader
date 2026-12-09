@@ -101,26 +101,103 @@ struct NativeReaderTests {
         #expect(anchor.offset == 3)
         #expect(anchor.distance == 0)
     }
+
+    @Test func deferredPositionLayoutPausesWhileUserScrollsAndSkipsDuplicateHeaderUpdates() async throws {
+        let longMarkdown = (1...80).map { "Paragraph \($0) with enough words to create a long article body." }
+            .joined(separator: "\n\n")
+        let prepared = render(longMarkdown)
+        let navHost = FakeNavigatingHost(text: prepared.text)
+        let delegate = PositionHost(initial: 0)
+        let position = NativeReaderPosition()
+        position.attach(navHost)
+        await position.open(delegate, header: delegate)
+
+        position.updateHeader()
+        position.updateHeader()
+        #expect(delegate.progressUpdates == 1)
+
+        navHost.isUserScrolling = true
+        navHost.currentOffset = 120
+        position.scrolled()
+        position.advance()
+        try await Task.sleep(for: .milliseconds(350))
+        #expect(navHost.updateScrollRangeCalls == 0)
+        #expect(navHost.scrollCalls == 0)
+
+        navHost.isUserScrolling = false
+        let deadline = ContinuousClock.now + .seconds(3)
+        while delegate.savedPositions.isEmpty, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        #expect(!delegate.savedPositions.isEmpty)
+        #expect(navHost.updateScrollRangeCalls > 0)
+    }
+}
+
+@MainActor
+private final class FakeNavigatingHost: NativeReaderNavigating {
+    let navigation = NativeReaderNavigation()
+    var display: (any NativeReaderDisplay)?
+    let articleText = NativeReaderText(usingTextLayoutManager: true)
+    var headerInset: CGFloat = 0
+    var currentOffset: CGFloat = 0
+    var isArticleHidden = false
+    var isUserScrolling = false
+    var scrollCalls = 0
+    var updateScrollRangeCalls = 0
+
+    init(text: NSAttributedString) {
+        articleText.frame = CGRect(x: 0, y: 0, width: 220, height: 600)
+        #if os(macOS)
+        articleText.textContainer?.containerSize = CGSize(width: 220, height: CGFloat.greatestFiniteMagnitude)
+        articleText.textStorage?.setAttributedString(text)
+        #else
+        articleText.textContainer.size = CGSize(width: 220, height: CGFloat.greatestFiniteMagnitude)
+        articleText.attributedText = text
+        #endif
+        navigation.host = self
+    }
+
+    var readingRect: CGRect { CGRect(x: 0, y: currentOffset, width: 220, height: 600) }
+    var articleHeight: CGFloat {
+        max(1200, ceil(articleText.textLayoutManager?.usageBoundsForTextContainer.maxY ?? 1200))
+    }
+
+    func scrollArticle(to top: CGFloat) {
+        scrollCalls += 1
+        currentOffset = top
+    }
+
+    func overlay(at offset: Int) -> NativeReaderOverlayScrollView? { nil }
+
+    func updateScrollRange() {
+        updateScrollRangeCalls += 1
+    }
 }
 
 @MainActor
 private final class PositionHost: NativeReaderPositionDelegate, NativeReaderPositionStore {
+    let initial: Double
     var loaded = false
     var flushed = false
     var headings: [ReadingHeading] = []
     var selected: Int?
     var jump: ((Int) -> Void)?
+    var savedPositions: [Double] = []
+    var progressUpdates = 0
+
+    init(initial: Double = 0.4) { self.initial = initial }
 
     func load() async -> Double {
         loaded = true
-        return 0.4
+        return initial
     }
 
-    func save(_ position: Double) {}
+    func save(_ position: Double) { savedPositions.append(position) }
     func flush() { flushed = true }
     func setHeadings(_ headings: [ReadingHeading]) { self.headings = headings }
     func setCurrentHeading(_ id: Int?) { selected = id }
     func setHeadingJump(_ jump: @escaping (Int) -> Void) { self.jump = jump }
     func updateScroll(_ distance: CGFloat) {}
-    func updateProgress(_ fraction: Double?) {}
+    func updateProgress(_ fraction: Double?) { progressUpdates += 1 }
 }
