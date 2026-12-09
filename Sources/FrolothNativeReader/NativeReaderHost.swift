@@ -163,6 +163,16 @@ final class NativeReaderHost: NativeReaderCanvas, NativeReaderNavigating {
         overlays.update(in: textView, layer: overlayLayer, visible: textView.visibleRect,
                         origin: textView.textContainerOrigin, display: display)
     }
+
+    /// Lays out the viewport and places the overlays and the header now, in the same turn as a text change,
+    /// so kept overlays never show at their old positions over the new text.
+    func syncOverlaysNow() {
+        guard window != nil, !isArticleHidden else { return }
+        textView.layoutSubtreeIfNeeded()
+        textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
+        position?.updateHeader()
+        updateOverlays()
+    }
     var readingRect: CGRect { scrollView.contentView.bounds }
     func scrollArticle(to top: CGFloat) {
         let clip = scrollView.contentView
@@ -298,6 +308,16 @@ final class NativeReaderHost: NativeReaderText, NativeReaderNavigating {
         defer { interval?() }
         overlays?.update(in: self, layer: self, visible: bounds, origin: textOrigin, display: display,
                          above: headerView)
+    }
+
+    /// Lays out the viewport and places the overlays and the header now, in the same turn as a text change,
+    /// so kept overlays never show at their old positions over the new text.
+    func syncOverlaysNow() {
+        guard window != nil, !isArticleHidden else { return }
+        layoutIfNeeded()
+        textLayoutManager?.textViewportLayoutController.layoutViewport()
+        position?.updateHeader()
+        updateOverlays()
     }
     func scrollArticle(to top: CGFloat) {
         let minimum = -adjustedContentInset.top

@@ -9,6 +9,10 @@ private typealias NativeReaderRepresentable = UIViewRepresentable
 #endif
 
 /// Displays a prepared article. Supply original source ranges to highlight speech during translation.
+///
+/// A new `prepared` article of the same appearance that differs only in `model`, such as a revision of a
+/// streaming or cached translation, replaces the text in place: the reading line stays, and overlays whose
+/// content did not change keep their views.
 public struct NativeReaderSurface: View {
     let prepared: NativeReaderRenderedArticle?
     let sideInset: CGFloat
@@ -91,12 +95,14 @@ private struct NativeReaderTextView: NativeReaderRepresentable {
         guard let prepared, coordinator.installed !== prepared else { return nil }
         let reflow = coordinator.configuration != nil
         let modelChanged = reflow && coordinator.configuration?.model != prepared.configuration.model
+        // Only the model changed, such as on a translation revision, so overlays that draw the same keep their views.
+        let keepViews = reflow && coordinator.configuration?.matchesAppearance(of: prepared.configuration) == true
         position.textWillChange(replacingWith: modelChanged ? prepared.text : nil)
         coordinator.cancelImagePatch()
         coordinator.installed = prepared
         coordinator.imageSections = prepared.sections
         coordinator.images = prepared.images
-        coordinator.overlays.replace(with: prepared.text, keepOffsets: reflow)
+        coordinator.overlays.replace(with: prepared.text, keepOffsets: reflow, keepViews: keepViews)
         return prepared.text
     }
 
@@ -107,6 +113,7 @@ private struct NativeReaderTextView: NativeReaderRepresentable {
         coordinator.cancelImagePatch()
         guard let configuration = coordinator.configuration, images != previous else { return }
         let sections = coordinator.imageSections
+        let translation = coordinator.installed?.translation
         let logRender = actions.logRender
         let worker = Task.detached(priority: .userInitiated) { [images, codeHighlights] in
             let start = ContinuousClock.now
@@ -120,7 +127,8 @@ private struct NativeReaderTextView: NativeReaderRepresentable {
                 guard section.paths.contains(where: { images[$0] != previous[$0] }) else { continue }
                 let (rendered, _) = renderer.render(section.content, width: configuration.width)
                 let length = rendered.length - (section.endsArticle ? 1 : 0)
-                let text = rendered.attributedSubstring(from: NSRange(location: 0, length: length))
+                var text = rendered.attributedSubstring(from: NSRange(location: 0, length: length))
+                if let translation { text = translation.addingSpeechLanguages(to: text) }
                 edits.append(NativeReaderTextEdit(range: section.range, text: text))
                 shift += length - section.range.length
                 updated[index].range.length = length
@@ -188,6 +196,7 @@ private struct NativeReaderTextView: NativeReaderRepresentable {
             let selection = textView.selectedRanges
             context.coordinator.speech.reset(in: textView)
             view.navigation.reset()
+            view.navigation.translation = context.coordinator.installed?.translation
             view.articleAccessibility.invalidate()
             textView.textStorage?.setAttributedString(text)
             if sameArticle, selection.allSatisfy({ NSMaxRange($0.rangeValue) <= text.length }) {
@@ -195,6 +204,7 @@ private struct NativeReaderTextView: NativeReaderRepresentable {
             }
             assert(textView.textLayoutManager != nil)
             position.textChanged()
+            view.syncOverlaysNow()
         }
         patchImages(context, in: view)
         interval?()
@@ -234,16 +244,27 @@ private struct NativeReaderTextView: NativeReaderRepresentable {
             let install = display?.beginReaderInterval("installText")
             defer { install?() }
             let selection = view.selectedRange
+            // While the header shows (the article is at or above its top), the reader keeps that scroll offset.
+            let headerScroll = sameArticle && view.scrollOffset <= 0 ? view.scrollOffset : nil
             context.coordinator.speech.reset(in: view)
             view.navigation.reset()
+            view.navigation.translation = context.coordinator.installed?.translation
             view.articleAccessibility.invalidate()
+            if sameArticle { headerSlot.replacingText?(true, view) }
             // UIKit draws the new text at an offset from its layout when the text changes far down the article
             // (iPhone, iOS 27.2). Starting at the top as a new article does lets `textChanged` place the line.
-            if sameArticle { position.keepingPosition { view.scrollArticle(to: -view.headerInset) } }
+            if sameArticle, headerScroll == nil {
+                position.keepingPosition { view.scrollArticle(to: -view.headerInset) }
+            }
             view.attributedText = text
             if sameArticle, NSMaxRange(selection) <= text.length { view.selectedRange = selection }
             assert(view.textLayoutManager != nil)
             position.textChanged()
+            if let headerScroll {
+                position.keepingPosition { view.scrollArticle(to: max(-view.headerInset, headerScroll)) }
+            }
+            if sameArticle { headerSlot.replacingText?(false, view) }
+            view.syncOverlaysNow()
         }
         patchImages(context, in: view)
         interval?()

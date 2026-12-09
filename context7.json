@@ -19,7 +19,7 @@
   "rules": [
     "Link only the needed SwiftPM product (FrolothWebReader or FrolothNativeReader); Package.swift requires .iOS(.v26), .macOS(.v26), and Swift 6.2.",
     "WebReaderDelegate, WebReaderSession, WebReaderImageHandler, NativeReaderPosition, NativeReaderDisplay, NativeReaderBitmap, and internal NativeReaderMountedOverlays are @MainActor-isolated.",
-    "For FrolothNativeReader, build ReadingBlocks and call NativeReaderRenderConfiguration.render(_:images:codeHighlights:) off the main actor; pass the frozen NativeReaderRenderedArticle (@unchecked Sendable) to NativeReaderSurface on @MainActor.",
+    "For FrolothNativeReader, build ReadingBlocks and call NativeReaderRenderConfiguration.render(_:images:codeHighlights:translation:) off the main actor (pass a Sendable NativeReaderTranslation for translated models); pass the frozen NativeReaderRenderedArticle (@unchecked Sendable) to NativeReaderSurface on @MainActor.",
     "For FrolothWebReader images, create a custom-scheme WebReaderImageOrigin (rejects http, https, file, data, about, blob, javascript) and serve local bytes via WebReaderImageHandler.",
     "Run the test suite on macOS with swift test --no-parallel."
   ]

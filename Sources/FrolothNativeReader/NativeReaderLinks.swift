@@ -96,8 +96,12 @@ public struct NativeReaderActions {
 }
 
 public enum NativeReaderCopyRequest {
+    /// Markdown of the selection. The host wraps it as a quote and writes it as plain text and Markdown.
     case quote(String)
+    /// The original source of an item. The host writes it as plain text.
     case source(String)
+    /// The text on screen while the reader shows a translation. The host writes it as plain text only.
+    case plainText(String)
     case imageFile(NativeReaderImageFile)
     case rendered(String, NativeReaderBitmap.Kind)
 }
@@ -152,12 +156,18 @@ extension NSAttributedString {
 
 @MainActor
 enum NativeReaderCopy {
-    /// Puts the Markdown of the selection on the pasteboard, as plain text and as Markdown.
-    /// It returns `false` when the selection has no recorded source.
+    /// Puts the Markdown of the selection on the pasteboard, as plain text and as Markdown. A translation puts
+    /// the text on screen as plain text only. It returns `false` when the original has nothing to copy.
     static func copy(from view: NativeReaderText) -> Bool {
         let range = view.selection
-        guard range.length > 0, let actions = view.reader?.actions else { return false }
+        guard range.length > 0, let reader = view.reader, let actions = reader.actions else { return false }
         let text = view.displayedText
+        if reader.translation != nil {
+            let visible = NativeReaderAccessibleRun.visibleText(in: text, range: range, blocks: actions.blocks)
+            // A selection without text, such as one image, copies nothing. The text view must not copy it as rich text.
+            if !visible.isEmpty { actions.copy(.plainText(visible)) }
+            return true
+        }
         guard let start = text.readerEdge(of: range, isEnd: false),
               let end = text.readerEdge(of: range, isEnd: true) else { return false }
         let markdown = actions.blocks.markdown(from: start, to: end)
@@ -283,9 +293,20 @@ final class NativeReaderTableSelection {
     }
 
     /// Puts the Markdown of the selection on the pasteboard and ends it.
+    /// A translation puts the text of the cells on screen as plain text only.
     @discardableResult
     func copyCurrent() -> Bool {
         guard let current, let actions = navigation?.actions else { return false }
+        if navigation?.translation != nil {
+            guard let article = navigation?.host?.articleText, let slot = Self.slot(of: current.table, in: article),
+                  let value = article.displayedText.attribute(.attachment, at: slot.location, effectiveRange: nil),
+                  case let .table(grid) = (value as? NativeReaderOverlaySlot)?.overlay.content else { return false }
+            let text = grid.visibleText(cells: current.isWholeTable ? nil : current.cells)
+            guard !text.isEmpty else { return false }
+            actions.copy(.plainText(text))
+            clear()
+            return true
+        }
         let markdown = current.isWholeTable
             ? actions.blocks.tableMarkdown(table: current.table)
             : actions.blocks.tableMarkdown(table: current.table, cells: current.cells)

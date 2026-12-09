@@ -14,12 +14,12 @@
 ## Products
 
 - `FrolothWebReader` (`Sources/FrolothWebReader/`): Offline `WKWebView` reader (`WebReaderTemplate`, `WebReaderTheme`, `WebReaderLabels`, `WebReaderImageOrigin`, `WebReaderImageHandler`, `WebReaderSession`, `WebReaderDelegate`, `WebReaderScripts`). Manifest targets iOS 26+ / macOS 26+; source uses iOS 16+ / macOS 13+ APIs.
-- `FrolothNativeReader` (`Sources/FrolothNativeReader/`): Native TextKit 2 + CoreText reader (`NativeReaderRenderConfiguration`, `NativeReaderRenderedArticle`, `NativeReaderSurface`, `NativeReaderTypography`, `NativeReaderResources`, `NativeReaderImageFile`, `NativeReaderSVG`, `NativeReaderCodeHighlights`, `NativeReaderPosition`, `NativeReaderActions`, `NativeReaderBitmap`). Requires iOS 26+ / macOS 26+ (`Font.Context`, `Font.resolve(in:)`).
+- `FrolothNativeReader` (`Sources/FrolothNativeReader/`): Native TextKit 2 + CoreText reader (`NativeReaderRenderConfiguration`, `NativeReaderRenderedArticle`, `NativeReaderSurface`, `NativeReaderTypography`, `NativeReaderResources`, `NativeReaderImageFile`, `NativeReaderSVG`, `NativeReaderCodeHighlights`, `NativeReaderPosition`, `NativeReaderActions`, `NativeReaderBitmap`, `NativeReaderTranslation`). Requires iOS 26+ / macOS 26+ (`Font.Context`, `Font.resolve(in:)`).
 
 ## Key Invariants
 
 - Concurrency (`FrolothWebReader`): `WebReaderDelegate`, `WebReaderSession`, `WebReaderImageHandler`, and `WebReaderScripts` view-control helpers are `@MainActor`; `WebReaderTemplate.render(...)` and value types (`WebReaderTheme`, `WebReaderLabels`, `WebReaderImageOrigin`, `WebReaderImage`, `WebReaderCopyImage`) are `Sendable` and safe off the main actor.
-- Concurrency (`FrolothNativeReader`): Build `ReadingBlocks` and call `NativeReaderRenderConfiguration.render(_:images:codeHighlights:)` off the main actor; pass the frozen `NativeReaderRenderedArticle` (`@unchecked Sendable`) to `NativeReaderSurface` on `@MainActor`.
+- Concurrency (`FrolothNativeReader`): Build `ReadingBlocks` and call `NativeReaderRenderConfiguration.render(_:images:codeHighlights:translation:)` off the main actor (`translation` is optional and `Sendable`); pass the frozen `NativeReaderRenderedArticle` (`@unchecked Sendable`) to `NativeReaderSurface` on `@MainActor`.
 - Security (`FrolothWebReader`): Content JavaScript is disabled and CSP restricts `default-src 'none'; img-src <scheme>:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'`. `WebReaderImageOrigin` rejects `http`, `https`, `file`, `data`, `about`, `blob`, and `javascript`.
 
 ## Related Packages

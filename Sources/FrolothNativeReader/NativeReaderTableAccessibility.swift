@@ -5,11 +5,19 @@ import UIKit
 
 final class NativeReaderTableAccessibility: NativeReaderAccessibleElement, UIAccessibilityContainerDataTable {
     fileprivate let grid: NativeReaderTableLayout
-    private lazy var cells = grid.cells.map { NativeReaderTableCellElement(container: self, cell: $0) }
+    private let translation: NativeReaderTranslation?
+    private lazy var cells = grid.cells.map {
+        NativeReaderTableCellElement(container: self, cell: $0, language: translation?.language(of: $0.text))
+    }
 
-    init(view: NativeReaderText, run: NativeReaderAccessibleRun, grid: NativeReaderTableLayout) {
+    /// `translation` is the translation that the reader shows. It gives the language of each text.
+    init(
+        view: NativeReaderText, run: NativeReaderAccessibleRun, grid: NativeReaderTableLayout,
+        translation: NativeReaderTranslation? = nil
+    ) {
         self.grid = grid
-        super.init(view: view, run: run)
+        self.translation = translation
+        super.init(view: view, run: run, language: translation?.language(of: grid.caption))
         let caption = NativeReaderAccessibleRun.spokenText(
             in: grid.caption, range: NSRange(location: 0, length: grid.caption.length)
         )
@@ -57,7 +65,7 @@ private final class NativeReaderTableCellElement: UIAccessibilityElement, UIAcce
     private let baseTraits: UIAccessibilityTraits
     private let linkActions: [UIAccessibilityCustomAction]
 
-    init(container: NativeReaderTableAccessibility, cell: NativeReaderTableLayout.Cell) {
+    init(container: NativeReaderTableAccessibility, cell: NativeReaderTableLayout.Cell, language: String?) {
         self.cell = cell
         baseTraits = cell.headerAxis != nil ? [.staticText, .header] : .staticText
         let runs = NativeReaderAccessibleRun.runs(in: cell.text, resources: container.grid.resources)
@@ -72,6 +80,7 @@ private final class NativeReaderTableCellElement: UIAccessibilityElement, UIAcce
         accessibilityLabel = NativeReaderAccessibleRun.spokenText(
             in: cell.text, range: NSRange(location: 0, length: cell.text.length)
         )
+        accessibilityLanguage = language
     }
 
     private var table: NativeReaderTableAccessibility? { accessibilityContainer as? NativeReaderTableAccessibility }

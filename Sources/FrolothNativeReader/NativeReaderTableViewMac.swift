@@ -81,6 +81,22 @@ final class NativeReaderTableView: NativeReaderCanvas {
         grid.cellIndex(row: row, column: column).map { cells[$0] }
     }
 
+    /// The language of the caption, or of the cell at `index`, while the reader shows a translation.
+    /// The reader makes the table before it mounts it, so the table finds the translation when VoiceOver asks.
+    fileprivate func language(ofCell index: Int? = nil) -> String? {
+        guard let translation = reader?.translation else { return nil }
+        guard let index else { return translation.language(of: grid.caption) }
+        return grid.cells.indices.contains(index) ? translation.language(of: grid.cells[index].text) : nil
+    }
+
+    // AppKit has no protocol method for the language of an element. The table answers the language attribute
+    // through the older method. The deprecation mark keeps the call to super quiet.
+    @available(macOS, deprecated: 10.10)
+    nonisolated override func accessibilityAttributeValue(_ attribute: NSAccessibility.Attribute) -> Any? {
+        if attribute == .languageAttribute, let code = MainActor.assumeIsolated({ language() }) { return code }
+        return super.accessibilityAttributeValue(attribute)
+    }
+
     private func element(role: NSAccessibility.Role, index: Int, frame: CGRect) -> NSAccessibilityElement {
         let element = NSAccessibilityElement()
         element.setAccessibilityElement(true)
@@ -89,6 +105,18 @@ final class NativeReaderTableView: NativeReaderCanvas {
         element.setAccessibilityIndex(index)
         element.setAccessibilityFrameInParentSpace(frame)
         return element
+    }
+}
+
+extension NativeReaderTableCellView {
+    /// Gives the language of the cell text as `NativeReaderTableView` gives the language of its caption.
+    @available(macOS, deprecated: 10.10)
+    nonisolated override func accessibilityAttributeValue(_ attribute: NSAccessibility.Attribute) -> Any? {
+        if attribute == .languageAttribute,
+           let code = MainActor.assumeIsolated({ (superview as? NativeReaderTableView)?.language(ofCell: index) }) {
+            return code
+        }
+        return super.accessibilityAttributeValue(attribute)
     }
 }
 #endif

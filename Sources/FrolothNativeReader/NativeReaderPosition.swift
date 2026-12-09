@@ -72,7 +72,8 @@ public final class NativeReaderPosition {
     public static let closing = UIApplication.didEnterBackgroundNotification
     #endif
     private static let stepLength = 2_000
-    private static let layoutBudget = Duration.milliseconds(8)
+    /// The time that one layout step may take. Tests shorten it to check what a step must reach.
+    static var layoutBudget = Duration.milliseconds(8)
     /// The web reader reports its position this long after the last scroll event.
     private static let reportDelay = Duration.milliseconds(250)
 
@@ -270,7 +271,12 @@ public final class NativeReaderPosition {
         if needsFullLayout, !isLaidOut(host) {
             // TextKit moves the viewport when text above it gets its real height. `place` puts it back.
             keepingPosition {
-                layOut(host, until: ContinuousClock.now + Self.layoutBudget)
+                // Lay out at least past the top line in this step, so a text replacement such as a translation
+                // revision places it at once instead of showing the estimated layout for a frame.
+                let minimumEnd = topLineIsPlaced
+                    ? 0
+                    : min(host.articleText.displayedText.length, (topLine?.offset ?? 0) + Self.stepLength)
+                layOut(host, minimumEnd: minimumEnd, until: ContinuousClock.now + Self.layoutBudget)
                 host.updateScrollRange()
             }
         }
@@ -283,7 +289,10 @@ public final class NativeReaderPosition {
         updateHeading()
     }
 
-    private func layOut(_ host: any NativeReaderNavigating, until deadline: ContinuousClock.Instant?) {
+    /// Lays out the article from `laidOut` until `deadline`, but at least to `minimumEnd`.
+    private func layOut(
+        _ host: any NativeReaderNavigating, minimumEnd: Int = 0, until deadline: ContinuousClock.Instant?
+    ) {
         let article = host.articleText
         let length = article.displayedText.length
         guard let layout = article.textLayoutManager else { return }
@@ -293,7 +302,7 @@ public final class NativeReaderPosition {
                 layout.ensureLayout(for: range)
             }
             laidOut = end
-            if let deadline, ContinuousClock.now >= deadline { break }
+            if laidOut >= minimumEnd, let deadline, ContinuousClock.now >= deadline { break }
         }
     }
 

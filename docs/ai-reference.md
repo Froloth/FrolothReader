@@ -7,7 +7,7 @@ Verified against `Package.swift`, `README.md`, `Sources/FrolothWebReader/`, and 
 - **Swift tools version**: `6.2`
 - **Declared platforms**: `.iOS(.v26)`, `.macOS(.v26)`
 - **Dependencies**:
-  - `FrolothMarkdown` (`https://github.com/Froloth/FrolothMarkdown.git`, `from: "0.3.0"`):
+  - `FrolothMarkdown` (`https://github.com/Froloth/FrolothMarkdown.git`, `from: "0.3.1"`):
     - `FrolothWebReader` links `FrolothMarkdown` only.
     - `FrolothNativeReader` links `FrolothMarkdown`, `FrolothMarkdownImage`, `FrolothLaTeX`, `FrolothMermaid`, `FrolothCodeSyntax`.
   - `SwiftDraw` (`https://github.com/swhitty/SwiftDraw`, `from: "0.30.0"`): linked by `FrolothNativeReader` only.
@@ -45,13 +45,14 @@ Link **only** the product your target needs in `Package.swift`:
 | Symbol | Isolation / Sendability | Usage Rule |
 | --- | --- | --- |
 | `NativeReaderRenderConfiguration` | `Equatable, Sendable` | Capture `Font.Context` (`@Environment(\.fontResolutionContext)` or `EnvironmentValues().fontResolutionContext`), then run `render(_:images:codeHighlights:)` off `@MainActor`. |
-| `NativeReaderRenderedArticle` | `@unchecked Sendable` | Immutable/frozen render output passed from background worker to `NativeReaderSurface` on `@MainActor`. |
+| `NativeReaderRenderedArticle` | `@unchecked Sendable` | Immutable/frozen render output passed from background worker to `NativeReaderSurface` on `@MainActor`. Carries the `NativeReaderTranslation` it was rendered with (`translation`, `nil` for the original). |
+| `NativeReaderTranslation` | `Sendable, Equatable` value | Pass to `render(_:images:codeHighlights:translation:)` off `@MainActor` when `blocks` is a translated model; read `language(of:)` / `isTranslated(range:)` anywhere (for example, for heading languages in the host's contents). |
 | `NativeReaderTypography`, `NativeReaderImageFile`, `NativeReaderResources`, `NativeReaderCodeHighlights` | `Sendable` | Safe to pass into background renders and SwiftUI view state. Note `NativeReaderResources` compares by reference (`===`). |
 | `NativeReaderSVG.intrinsicSize(at:)` | `nonisolated` | Thread-safe (`NSCache`-backed) SVG size probing off `@MainActor`. |
 | `NativeReaderBitmap.firstTable(in:)`, `bitmap(at:width:)`, `png(_:)` | `nonisolated` | Safe off `@MainActor`. |
 | `NativeReaderBitmap` (`renderedPNG(...)`) | `@MainActor` | Call from `@MainActor` (internal parsing/PNG encoding hops to `Task.detached`). |
 | `NativeReaderSurface` (`View`), `NativeReaderPosition`, `NativeReaderPositionDelegate`, `NativeReaderPositionStore`, `NativeReaderDisplay`, `NativeReaderVisibleSource` | `@MainActor` | UI / scroll / heading / position state owned on `@MainActor`. |
-| `NativeReaderActions.copy`, `NativeReaderHeader.install` (iOS) | `@MainActor` closures | Invoked on `@MainActor`. `NativeReaderActions.logRender` is `@Sendable` (called from background image-patch workers). |
+| `NativeReaderActions.copy`, `NativeReaderHeader.install` / `replacingText` (iOS) | `@MainActor` closures | Invoked on `@MainActor`. `NativeReaderActions.logRender` is `@Sendable` (called from background image-patch workers). |
 | `NativeReaderMountedOverlays` (internal) | `@MainActor` | Internal overlay mount coordinator inside `FrolothNativeReader`; must stay `@MainActor`-isolated. |
 
 ---
@@ -294,7 +295,8 @@ public struct NativeReaderRenderConfiguration: Equatable, Sendable {
     public func render(
         _ blocks: ReadingBlocks,
         images: [String: NativeReaderImageFile],
-        codeHighlights: NativeReaderCodeHighlights
+        codeHighlights: NativeReaderCodeHighlights,
+        translation: NativeReaderTranslation? = nil // 0.4.0: set with a translated model (model = its revision)
     ) -> NativeReaderRenderedArticle
 }
 
@@ -302,12 +304,27 @@ public final class NativeReaderRenderedArticle: @unchecked Sendable {
     public let configuration: NativeReaderRenderConfiguration
     public let images: [String: NativeReaderImageFile]
     public let bitmapBytes: Int
+    public let translation: NativeReaderTranslation? // 0.4.0: nil for the original
+}
+
+// 0.4.0: translation metadata. Copy and VoiceOver read it from the installed article.
+public struct NativeReaderTranslation: Sendable, Equatable {
+    public let sourceLanguage: String          // BCP 47, "" when unknown
+    public let targetLanguage: String          // BCP 47, "" when unknown
+    public let translatedRanges: [Range<Int>]  // UTF-8 source ranges, sorted and merged by init
+    public init(sourceLanguage: String = "", targetLanguage: String = "", translatedRanges: [Range<Int>] = [])
+    public func isTranslated(range: Range<Int>) -> Bool
+    public func language(of source: Range<Int>) -> String? // target for translated units, else source; nil if ""
 }
 
 // SwiftUI surface & host integration
 public struct NativeReaderHeader {
     #if os(iOS)
-    public init(inset: CGFloat, install: (@MainActor (UIScrollView, CGFloat) -> UIView?)? = nil)
+    public init(
+        inset: CGFloat, install: (@MainActor (UIScrollView, CGFloat) -> UIView?)? = nil,
+        // 0.4.0: true before an in-place text replacement of the same article, false after it settles
+        replacingText: (@MainActor (Bool, UIScrollView) -> Void)? = nil
+    )
     #else
     public init(inset: CGFloat)
     #endif
@@ -316,6 +333,7 @@ public struct NativeReaderHeader {
 public enum NativeReaderCopyRequest {
     case quote(String)
     case source(String)
+    case plainText(String) // 0.4.0: text on screen while a translation shows; write as plain text only
     case imageFile(NativeReaderImageFile)
     case rendered(String, NativeReaderBitmap.Kind)
 }
@@ -403,6 +421,14 @@ public enum NativeReaderBitmap {
 ### Late Image Patching Behavior
 
 When `images` passed to `NativeReaderSurface` changes after initial install, `NativeReaderSurface` automatically re-renders only affected image sections in `Task.detached(priority: .userInitiated)` and applies the resulting edits on `@MainActor` without re-rendering the entire document.
+
+### Translation Behavior (0.4.0)
+
+- Render a translated model with `configuration.render(translatedBlocks, images:, codeHighlights:, translation:)`, where the configuration's `model` is the translation revision and the translated `ReadingBlocks` keep the original UTF-8 source ranges. Cache the returned article as is; it carries its `translation`.
+- While a translated article is installed, text selection and iPhone table-cell selection copy the text on screen through `NativeReaderCopyRequest.plainText`, not Markdown. Copy Source still copies the original source from `NativeReaderActions.blocks`.
+- VoiceOver speaks each run, heading, table caption and table cell in `targetLanguage` for translated units and in `sourceLanguage` otherwise.
+- Installing a new `prepared` article that differs from the installed one only in `model` replaces the text in place: the reading line is remapped and placed in the same layout step, code blocks, tables, images, formulas and diagrams whose content is unchanged keep their mounted views, and overlays are placed in the same turn. On iOS, a header at the top keeps its scroll offset, and `NativeReaderHeader.replacingText` brackets the replacement so the host can pause scroll-driven header effects.
+- Use `prepared.translation?.language(of: heading.range)` for heading languages and the translated title language in host UI.
 
 ---
 

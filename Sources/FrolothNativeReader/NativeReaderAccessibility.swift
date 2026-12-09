@@ -123,6 +123,35 @@ struct NativeReaderAccessibleRun {
         }
         return result.trimmingCharacters(in: .whitespacesAndNewlines)
     }
+
+    /// The plain text that the reader shows in `range`. Inline math gives its TeX. A table gives its cells and a
+    /// code block its code. Block math and a Mermaid diagram give their source from `blocks`. Images give nothing.
+    /// Copy uses it while the reader shows a translation.
+    @MainActor
+    static func visibleText(in text: NSAttributedString, range: NSRange, blocks: ReadingBlocks? = nil) -> String {
+        let string = text.string as NSString
+        var result = ""
+        text.enumerateAttributes(in: range) { values, part, _ in
+            if let formula = values[.readerFormula] as? String {
+                result += formula
+            } else if let slot = values[.attachment] as? NativeReaderOverlaySlot {
+                switch slot.overlay.content {
+                case let .table(grid): result += grid.visibleText()
+                case let .code(code): result += code.text
+                case .mermaid, .math: result += blocks?.copySource(at: slot.sourceRange) ?? ""
+                case .image: break
+                }
+            } else {
+                result += string.substring(with: part).replacingOccurrences(of: "\u{FFFC}", with: "")
+            }
+        }
+        return result
+    }
+
+    /// The language that VoiceOver speaks for the run while the reader shows a translation.
+    func language(in text: NSAttributedString, translation: NativeReaderTranslation?) -> String? {
+        translation?.language(of: text, range: range)
+    }
 }
 
 @MainActor
@@ -134,13 +163,17 @@ final class NativeReaderAccessibility {
     func children(of view: NativeReaderText, overlays: NativeReaderMountedOverlays? = nil) -> [Any] {
         if elements == nil {
             let resources = view.reader?.actions?.resources ?? .standard
-            elements = NativeReaderAccessibleRun.runs(in: view.displayedText, resources: resources).map {
+            let text = view.displayedText
+            let translation = view.reader?.translation
+            elements = NativeReaderAccessibleRun.runs(in: text, resources: resources).map {
                 #if os(iOS)
                 if case let .overlay(.table(grid)) = $0.kind {
-                    return NativeReaderTableAccessibility(view: view, run: $0, grid: grid)
+                    return NativeReaderTableAccessibility(view: view, run: $0, grid: grid, translation: translation)
                 }
                 #endif
-                return NativeReaderAccessibleElement(view: view, run: $0)
+                return NativeReaderAccessibleElement(
+                    view: view, run: $0, language: $0.language(in: text, translation: translation)
+                )
             }
         }
         #if os(macOS)
@@ -163,8 +196,11 @@ final class NativeReaderAccessibleElement: NSAccessibilityElement {
     private let press: @MainActor @Sendable () -> Bool
     private let canPress: Bool
     let run: NativeReaderAccessibleRun
+    /// The BCP 47 code of the language of the label, or `nil` for the language of the app.
+    let language: String?
 
-    init(view: NativeReaderText, run: NativeReaderAccessibleRun) {
+    init(view: NativeReaderText, run: NativeReaderAccessibleRun, language: String? = nil) {
+        self.language = language
         frameProvider = { [weak view] in
             guard let view, let window = view.window,
                   let frame = view.frame(of: run.range, forAccessibility: true) else { return .zero }
@@ -204,6 +240,14 @@ final class NativeReaderAccessibleElement: NSAccessibilityElement {
         MainActor.assumeIsolated { [press] in press() }
     }
 
+    // AppKit has no protocol method for the language of an element. The element answers the language attribute
+    // through the older method. The deprecation mark keeps the call to super quiet.
+    @available(macOS, deprecated: 10.10)
+    nonisolated override func accessibilityAttributeValue(_ attribute: NSAccessibility.Attribute) -> Any? {
+        if attribute == .languageAttribute, let language { return language }
+        return super.accessibilityAttributeValue(attribute)
+    }
+
     override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
         if selector == #selector(accessibilityPerformPress) { return canPress }
         return super.isAccessibilitySelectorAllowed(selector)
@@ -218,17 +262,19 @@ class NativeReaderAccessibleElement: UIAccessibilityElement {
     }
     var overlayOffset: CGFloat { mountedOverlay?.horizontalOffset ?? 0 }
 
-    init(view: NativeReaderText, run: NativeReaderAccessibleRun) {
+    /// `language` is the BCP 47 code of the label, or `nil` for the language of the app.
+    init(view: NativeReaderText, run: NativeReaderAccessibleRun, language: String? = nil) {
         self.view = view
         self.run = run
         super.init(accessibilityContainer: view)
         accessibilityLabel = run.label
+        accessibilityLanguage = language
         switch run.kind {
         case let .heading(level):
             accessibilityTraits = [.staticText, .header]
-            accessibilityAttributedLabel = NSAttributedString(
-                string: run.label, attributes: [.accessibilityTextHeadingLevel: level]
-            )
+            var attributes: [NSAttributedString.Key: Any] = [.accessibilityTextHeadingLevel: level]
+            if let language { attributes[.accessibilitySpeechLanguage] = language }
+            accessibilityAttributedLabel = NSAttributedString(string: run.label, attributes: attributes)
         case .link: accessibilityTraits = .link
         case let .image(url): accessibilityTraits = url == nil ? .image : [.image, .link]
         case let .overlay(.code(code)):
@@ -292,6 +338,27 @@ extension NativeReaderAccessibleRun {
 extension NativeReaderTableLayout {
     func cellIndex(row: Int, column: Int) -> Int? {
         cells.firstIndex { $0.rows.contains(row) && $0.columns.contains(column) }
+    }
+
+    /// The plain text of the cells in `range`, or of the caption and every cell. Tabs separate the cells and
+    /// returns separate the rows. A merged cell gives its text in its first row.
+    @MainActor
+    func visibleText(cells range: ReadingTableCellRange? = nil) -> String {
+        let rows = range.map { Array($0.rows) } ?? Array(0..<rowCount)
+        var lines = rows.map { row in
+            cells.filter { $0.rows.lowerBound == row && range?.columns.contains($0.columns.lowerBound) != false }
+                .sorted { $0.columns.lowerBound < $1.columns.lowerBound }
+                .map { Self.text(of: $0.text) }
+                .joined(separator: "\t")
+        }
+        if range == nil, caption.length > 0 { lines.insert(Self.text(of: caption), at: 0) }
+        return lines.joined(separator: "\n")
+    }
+
+    @MainActor
+    private static func text(of text: NSAttributedString) -> String {
+        NativeReaderAccessibleRun.visibleText(in: text, range: NSRange(location: 0, length: text.length))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func headers(on axis: ReadingTableRow.HeaderAxis, at track: Int? = nil) -> [Int] {

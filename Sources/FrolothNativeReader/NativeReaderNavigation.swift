@@ -49,6 +49,8 @@ final class NativeReaderNavigation {
 
     weak var host: (any NativeReaderNavigating)?
     var actions: NativeReaderActions?
+    /// The translation of the installed text, or `nil` while the reader shows the original.
+    var translation: NativeReaderTranslation?
     private var links: [Target]?
     private var headingTargets: [(id: Int, target: Target)]?
     private var focus: Int?

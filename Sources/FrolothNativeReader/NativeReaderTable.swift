@@ -90,6 +90,12 @@ struct NativeReaderTableLayout {
         size = CGSize(width: gridWidth, height: max(rowOffsets.last ?? 0, ceil(fontSize)))
     }
 
+    /// Whether `other` draws the same table, so a mounted view of this layout can show it.
+    func matchesContent(of other: Self) -> Bool {
+        size == other.size && caption == other.caption && cells.count == other.cells.count
+            && zip(cells, other.cells).allSatisfy { $0.frame == $1.frame && $0.text == $1.text }
+    }
+
     @MainActor
     func makeView() -> NativeReaderPlatformView {
         let grid = NativeReaderTableView(layout: self)

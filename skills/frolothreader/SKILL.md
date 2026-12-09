@@ -27,6 +27,7 @@ Neither product is a text editor; Markdown/LaTeX/Mermaid/syntax parsing stays in
 - **`FrolothNativeReader`**:
   - Off `@MainActor`: construct `ReadingBlocks` (`FrolothMarkdown`) and call `NativeReaderRenderConfiguration.render(_:images:codeHighlights:)`.
   - Pass the frozen `NativeReaderRenderedArticle` (`@unchecked Sendable`) to `NativeReaderSurface` on `@MainActor`.
+  - For a translated model, pass `translation: NativeReaderTranslation(...)` to `render(...)` off `@MainActor` (with `model` set to the revision). Copy then sends `NativeReaderCopyRequest.plainText`, VoiceOver speaks the translated language, and revisions replace the text in place without remounting unchanged overlays.
   - Keep `NativeReaderPosition`, `NativeReaderPositionDelegate`, `NativeReaderPositionStore`, `NativeReaderDisplay`, `NativeReaderVisibleSource`, `NativeReaderBitmap`, and internal `NativeReaderMountedOverlays` on `@MainActor`.
 
 ## 3. Configure Custom-Scheme Images (`FrolothWebReader`)

@@ -1,13 +1,13 @@
 {
-  "originHash" : "e9c273f88bd707c960d7654c1830ff79c367fe5cf91a2c9dc8ece82b2af9f94d",
+  "originHash" : "54b4cac34a8cdba76e67b5d60ad0909b034473f4908b54e8e1df97d315de93e0",
   "pins" : [
     {
       "identity" : "frolothmarkdown",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Froloth/FrolothMarkdown.git",
       "state" : {
-        "revision" : "15426fcb497bfdcee083dd37ad33a8e448dcbb2a",
-        "version" : "0.3.0"
+        "revision" : "aba53fdf11216fd946c1c8d757d71f3756e16fbe",
+        "version" : "0.3.1"
       }
     },
     {

@@ -9,7 +9,7 @@ let package = Package(
         .library(name: "FrolothNativeReader", targets: ["FrolothNativeReader"])
     ],
     dependencies: [
-        .package(url: "https://github.com/Froloth/FrolothMarkdown.git", from: "0.3.0"),
+        .package(url: "https://github.com/Froloth/FrolothMarkdown.git", from: "0.3.1"),
         .package(url: "https://github.com/swhitty/SwiftDraw", from: "0.30.0")
     ],
     targets: [

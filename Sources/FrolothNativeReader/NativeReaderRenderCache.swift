@@ -31,13 +31,27 @@ public struct NativeReaderRenderConfiguration: Equatable, Sendable {
         self.resources = resources
     }
 
+    /// Renders `blocks` off the main actor. Pass `translation` when `blocks` is a translated model of the article
+    /// (with `model` set to its revision). The rendered article then carries the speech language of each run and
+    /// the translation, which copy and VoiceOver read while it is on screen.
     public func render(
-        _ blocks: ReadingBlocks, images: [String: NativeReaderImageFile], codeHighlights: NativeReaderCodeHighlights
+        _ blocks: ReadingBlocks, images: [String: NativeReaderImageFile], codeHighlights: NativeReaderCodeHighlights,
+        translation: NativeReaderTranslation? = nil
     ) -> NativeReaderRenderedArticle {
         let renderer = renderer(images: images, codeHighlights: codeHighlights)
         let rendered = renderer.render(blocks, width: width)
-        return NativeReaderRenderedArticle(configuration: self, text: rendered.text, sections: rendered.sections,
-                                           images: images, bitmapBytes: renderer.mathBitmapBytes)
+        let text = translation?.addingSpeechLanguages(to: rendered.text) ?? rendered.text
+        return NativeReaderRenderedArticle(configuration: self, text: text, sections: rendered.sections,
+                                           images: images, bitmapBytes: renderer.mathBitmapBytes,
+                                           translation: translation)
+    }
+
+    /// Whether `other` draws the same way and differs at most in `model`. Overlays of matching content then keep
+    /// their views when the text changes, such as on each revision of a streaming translation.
+    func matchesAppearance(of other: Self) -> Bool {
+        typography == other.typography && baseSize == other.baseSize && locale == other.locale
+            && colorScheme == other.colorScheme && fontContext == other.fontContext && width == other.width
+            && displayScale == other.displayScale && resources == other.resources
     }
 
     func renderer(
@@ -57,13 +71,17 @@ public final class NativeReaderRenderedArticle: @unchecked Sendable {
     let sections: [NativeReaderImageSection]
     public let images: [String: NativeReaderImageFile]
     public let bitmapBytes: Int
+    /// The translation that `text` shows, or `nil` for the original. Copy, VoiceOver and the host read it, so
+    /// they match the text on screen until the next render is installed.
+    public let translation: NativeReaderTranslation?
 
     init(configuration: NativeReaderRenderConfiguration, text: NSAttributedString, sections: [NativeReaderImageSection],
-         images: [String: NativeReaderImageFile], bitmapBytes: Int) {
+         images: [String: NativeReaderImageFile], bitmapBytes: Int, translation: NativeReaderTranslation? = nil) {
         self.configuration = configuration
         self.text = text
         self.sections = sections
         self.images = images
         self.bitmapBytes = bitmapBytes
+        self.translation = translation
     }
 }

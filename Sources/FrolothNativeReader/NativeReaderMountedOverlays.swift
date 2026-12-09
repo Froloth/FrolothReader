@@ -17,11 +17,58 @@ final class NativeReaderMountedOverlays {
     private var views: [Int: NativeReaderOverlayScrollView] = [:]
     private var horizontalOffsets: [Range<Int>: CGFloat] = [:]
 
-    func replace(with text: NSAttributedString, keepOffsets: Bool) {
-        for (offset, slot) in slots { unmount(offset, slot: slot) }
+    /// Takes the slots of new article text. `keepOffsets` keeps the horizontal scroll of each item.
+    /// `keepViews` keeps each mounted view whose item has the same source range and draws the same content in the
+    /// new text, such as a code block or a table that a translation revision leaves alone. The view then stays on
+    /// screen instead of flickering through an unmount and a mount.
+    func replace(with text: NSAttributedString, keepOffsets: Bool, keepViews: Bool = false) {
+        var newSlots: [(offset: Int, slot: NativeReaderOverlaySlot)] = []
+        NativeReaderOverlaySlot.enumerate(in: text) { newSlots.append(($0, $1)) }
+        guard keepViews else {
+            for (offset, slot) in slots { unmount(offset, slot: slot) }
+            if !keepOffsets { horizontalOffsets.removeAll() }
+            slots = newSlots
+            return
+        }
+        var pool: [Range<Int>: [(slot: NativeReaderOverlaySlot, view: NativeReaderOverlayScrollView)]] = [:]
+        for (offset, slot) in slots {
+            guard let view = views.removeValue(forKey: offset) else { continue }
+            horizontalOffsets[slot.sourceRange] = view.horizontalOffset
+            pool[slot.sourceRange, default: []].append((slot, view))
+        }
         if !keepOffsets { horizontalOffsets.removeAll() }
-        slots.removeAll()
-        NativeReaderOverlaySlot.enumerate(in: text) { slots.append(($0, $1)) }
+        var nextViews: [Int: NativeReaderOverlayScrollView] = [:]
+        for (newOffset, newSlot) in newSlots {
+            guard var bucket = pool[newSlot.sourceRange],
+                  let match = bucket.firstIndex(where: { Self.canReuse($0.slot.overlay, for: newSlot.overlay) })
+            else { continue }
+            nextViews[newOffset] = bucket.remove(at: match).view
+            pool[newSlot.sourceRange] = bucket
+        }
+        for entry in pool.values.joined() {
+            entry.view.showImages(in: nil)
+            entry.view.removeFromSuperview()
+        }
+        slots = newSlots
+        views = nextViews
+    }
+
+    /// Whether a mounted view of `old` can show `new` without a change.
+    static func canReuse(_ old: NativeReaderOverlay, for new: NativeReaderOverlay) -> Bool {
+        guard old.size == new.size else { return false }
+        switch (old.content, new.content) {
+        case let (.image(lhs), .image(rhs)):
+            return lhs.file == rhs.file && lhs.targetPixelWidth == rhs.targetPixelWidth && lhs.link == rhs.link
+        case let (.code(lhs), .code(rhs)):
+            return lhs.display == rhs.display
+        case (.mermaid, .mermaid), (.math, .math):
+            // A diagram and a formula draw their source, which a translation keeps.
+            return true
+        case let (.table(lhs), .table(rhs)):
+            return lhs.matchesContent(of: rhs)
+        default:
+            return false
+        }
     }
     func patch(_ edits: [NativeReaderTextEdit]) {
         for edit in edits.reversed() {
